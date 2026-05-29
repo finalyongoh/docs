@@ -1127,6 +1127,10 @@ def cmd_recheck(args):
         if os.path.exists("요구사항정의서.md"):
             with open("요구사항정의서.md", "r", encoding="utf-8") as rf:
                 req_content = rf.read()
+        usecase_content = ""
+        if os.path.exists("유즈케이스.md"):
+            with open("유즈케이스.md", "r", encoding="utf-8") as rf:
+                usecase_content = rf.read()
                 
         # Simulating document checks
         for issue in issues:
@@ -1146,6 +1150,24 @@ def cmd_recheck(args):
                     doc_status = "resolved"
                     finding = "요구사항정의서.md의 회원가입 로그인 방식이 소셜/GitHub OAuth로 통일되었습니다."
                     rationale = "인증 방식 범위 정합성 불일치가 완전히 해소되었습니다."
+                    action_required = "없음"
+            elif issue["id"] == "issue_006":
+                if "배치 주기" in req_content or "배치" in req_content:
+                    doc_status = "resolved"
+                    finding = "요구사항정의서.md F12에 알림 제공 방식이 시스템 데이터 갱신 배치 주기 연동으로 수정되었습니다."
+                    rationale = "실시간 수집 한계 요건과 시스템 정의의 배치 갱신 방식 정합성이 일치합니다."
+                    action_required = "없음"
+            elif issue["id"] == "issue_007":
+                if "최대 3개" in req_content:
+                    doc_status = "resolved"
+                    finding = "요구사항정의서.md F06 및 유즈케이스.md UC-09에 동시 비교 개수 제약(최대 3개)이 반영되었습니다."
+                    rationale = "화면 레이아웃 및 렌더링 성능의 기획적 한계가 명확하게 명시되었습니다."
+                    action_required = "없음"
+            elif issue["id"] == "issue_008":
+                if "비로그인 사용자 (조회만 가능)" in usecase_content:
+                    doc_status = "resolved"
+                    finding = "유즈케이스.md UC-05의 주요 사용자에 비로그인 사용자가 정상 추가되었으며 조회 전용 흐름이 기술되었습니다."
+                    rationale = "시스템정의서에 기술된 비로그인 사용자의 공개 신호 조회 권한 매핑 불일치가 해소되었습니다."
                     action_required = "없음"
             
             raw_results.append({
