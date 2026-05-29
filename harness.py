@@ -10,6 +10,20 @@ import re
 from datetime import datetime
 
 # Git & Criteria Helper Functions
+def make_file_links(text):
+    if not isinstance(text, str):
+        return text
+    source_files = ["시스템정의서.md", "요구사항정의서.md", "유즈케이스.md"]
+    for f in source_files:
+        if os.path.exists(f):
+            abs_path = os.path.abspath(f)
+            # Ensure path uses forward slashes
+            abs_path = abs_path.replace("\\", "/")
+            # Simple regex to replace raw filenames not already in markdown link markdown
+            pattern = r"(?<!\[)" + re.escape(f) + r"(?!\])(?!\()(file:\/\/\/?)?"
+            text = re.sub(pattern, f"[{f}](file://{abs_path})", text)
+    return text
+
 def is_git_repository():
     try:
         res = subprocess.run(
@@ -1290,7 +1304,7 @@ Do not return any other text, only JSON.
                 recheck_md += f"  - `{c['hash']}` ({c['date']}) - {c['subject']} [{conv_status}]\n"
                 
     with open(recheck_path, "w", encoding="utf-8") as wf:
-        wf.write(recheck_md)
+        wf.write(make_file_links(recheck_md))
         
     # Save recheck in log file
     log_data["recheck_results"] = final_results
