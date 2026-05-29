@@ -1,0 +1,240 @@
+{
+  "review_id": "review_001",
+  "criteria_version": "0.1",
+  "timestamp": "2026-05-28T17:41:51",
+  "input_artifacts": [
+    "시스템정의서.md",
+    "요구사항정의서.md",
+    "유즈케이스.md"
+  ],
+  "issues": [
+    {
+      "id": "issue_001",
+      "category": "problem",
+      "severity": "Major",
+      "view": "Consistent",
+      "location": "요구사항정의서.md > 기능적 요구사항 & 시스템정의서.md > 4.3",
+      "summary": "관리자(Admin) 권한 및 관리 기능 요구사항 누락",
+      "reason": "시스템정의서.md 4.3에서는 관리자 역할을 '부적절한 커뮤니티 신호 숨김/삭제, 잘못된 Project Card 숨김 및 재분석 요청'으로 명시하고 있으며, 유즈케이스.md UC-06, UC-07에서도 관리자 액터가 정의되어 있습니다. 그러나 요구사항정의서.md의 기능적 요구사항(F01~F21)에는 관리자 전용 관리 기능이나 페이지에 대한 명세가 전무합니다.",
+      "impact": "요구사항 분석 단계에서 관리자용 기능이 누락되어, 개발 및 구현 단계에서 관리 인터페이스가 누락되거나 설계에 반영되지 않을 리스크가 큽니다.",
+      "recommendation": "요구사항정의서.md에 F22(관리자 신고 검토 및 숨김) 및 F23(관리자용 Project Card 재분석 요청) 등 관리자 기능적 요구사항을 추가하십시오.",
+      "recheck_condition": "요구사항정의서.md에 관리자용 권한 및 관련 기능적 요구사항이 명시되어 있는지 확인."
+    },
+    {
+      "id": "issue_002",
+      "category": "problem",
+      "severity": "Major",
+      "view": "Consistent",
+      "location": "요구사항정의서.md > F01 & 시스템정의서.md > 4.3",
+      "summary": "로그인/인증 방식 범위 정합성 불일치",
+      "reason": "요구사항정의서.md F01에서는 '이메일, 소셜 기반 회원가입 및 JWT 로그인'을 명시한 반면, 시스템정의서.md 4.3에서는 'GitHub OAuth를 우선 후보로 둔다'고 정의하고 세부 모델은 기술 설계 단계로 미루고 있습니다. 소셜 로그인 범위와 이메일 가입 필요성 여부가 두 문서 간 합의되지 않았습니다.",
+      "impact": "인증 시스템 설계 시 범위 확장으로 인한 오버 엔지니어링 또는 요구사항 모호성으로 인한 일정 지연이 발생할 수 있습니다.",
+      "recommendation": "요구사항정의서.md 또는 시스템정의서.md를 수정하여 초기 MVP 단계의 로그인 인증 수단(예: GitHub OAuth 전용 또는 소셜/이메일 포함 여부)을 통일하십시오.",
+      "recheck_condition": "두 문서에서 명시하는 로그인 수단 및 소셜 로그인 연동 범위가 일치하는지 확인."
+    },
+    {
+      "id": "issue_003",
+      "category": "problem",
+      "severity": "Minor",
+      "view": "Consistent",
+      "location": "요구사항정의서.md > F06 & 유즈케이스.md > UC-05",
+      "summary": "Repository 비교 기능(F06)에 대한 상세 유즈케이스 부재",
+      "reason": "요구사항정의서.md F06에는 우선순위 '낮음'으로 'Repository 비교 분석 기능'이 요구사항으로 등재되어 있으나, 유즈케이스.md에는 두 개 이상의 Repository를 비교하는 유즈케이스가 독립적으로 정의되어 있지 않고 UC-05의 참고 제안 정도로만 간접 언급되어 있습니다.",
+      "impact": "비교 기능 구현 시 구체적인 유저 시나리오나 인터랙션 방식이 명확하지 않아 구현 단계에서 의사결정이 어려워질 수 있습니다.",
+      "recommendation": "유즈케이스.md에 'UC-09. Repository 비교 분석' 유즈케이스를 별도로 추가하거나, MVP에서 제외할 경우 F06 요구사항을 요구사항 정의서에서 삭제/후순위 이관하십시오.",
+      "recheck_condition": "유즈케이스.md에 레포 비교 기능에 대한 시나리오가 추가되었거나 요구사항이 정합하게 조율되었는지 확인."
+    },
+    {
+      "id": "issue_004",
+      "category": "question",
+      "severity": "Major",
+      "view": "Clear",
+      "location": "요구사항정의서.md > F12 & 유즈케이스.md > UC-04",
+      "summary": "관심 레포 변경 알림의 전달 채널 불명확",
+      "reason": "요구사항정의서.md F12와 유즈케이스.md UC-04에서 '북마크한 레포의 변경 알림'을 요구하고 있으나, 알림이 전달되는 구체적인 채널(예: 웹 인앱 알림, 이메일 발송, 브라우저 웹 푸시 등)이 전혀 기술되어 있지 않습니다.",
+      "impact": "알림 발송을 위한 인프라 구축(이메일 서버, 푸시 서비스 등) 및 설계 범위 산정이 불가능해 실행 가능성에 영향을 줍니다.",
+      "recommendation": "관심 레포 변경 알림을 어떤 채널을 통해 발송할 예정인가요? (예: 1차 MVP는 인앱 알림창만 제공 등)",
+      "recheck_condition": "알림 수신 방식 및 채널 범위가 요구사항 및 유즈케이스에 명시되었는지 확인."
+    },
+    {
+      "id": "issue_005",
+      "category": "suggestion",
+      "severity": "Suggestion",
+      "view": "Appropriate",
+      "location": "시스템정의서.md > 7.1.1 & 요구사항정의서.md > NF10",
+      "summary": "AI 분석 결과의 신뢰성 및 불확실성 상태 표현의 비기능 요구사항 반영",
+      "reason": "시스템정의서.md 7.1.1 및 7.1.2에서는 AI 분석의 한계를 인정하고 '구현 근거 신호(Implementation Signals)'로 표현하며, '근거 부족', '분류 불확실', '분석 실패' 등 불확실성 상태를 화면에 구분 표시할 것을 규정하고 있습니다. 하지만 요구사항정의서.md NF10(데이터 정확성)은 'README 기반 분석 결과의 정확성을 최대한 보장해야 한다'로만 단순하게 정의되어 있습니다.",
+      "impact": "비기능 요구사항 검증 시 현실적으로 보장하기 어려운 '100% 정확성'에 초점을 맞추게 되어, 실제 시스템이 제공해야 할 '불확실성 상태 표시 및 예외 처리' 설계가 테스트 기준에서 누락될 수 있습니다.",
+      "recommendation": "요구사항정의서.md NF10을 'AI 분석의 한계를 감안하여, 분석 실패 및 근거 부족 상태를 처리하고 화면에 사용자 경고를 노출할 수 있어야 한다'는 형태로 보완할 것을 제안합니다.",
+      "recheck_condition": "비기능 요구사항에 AI 불확실성/실패 상태 표시에 관한 설계 기준이 정합하게 보완되었는지 확인."
+    }
+  ],
+  "suggestions": [
+    {
+      "id": "fix_001",
+      "linked_issue_id": "issue_001",
+      "target_artifact": "요구사항정의서.md > 기능적 요구사항",
+      "change_type": "추가",
+      "proposed_change": "관리자(Admin) 권한 및 관리 기능 요구사항 추가",
+      "example": "[수정 전]\n(관리자 전용 요구사항 없음)\n\n[수정 후]\n| 번호  | 분류   | 요구사항명               | 요구사항 상세                                                       | 우선순위 |\n| F22 | 관리자  | 커뮤니티 신호 숨김/삭제   | 관리자는 부적절한 게시글, 댓글 등 커뮤니티 신호를 숨김 또는 삭제할 수 있어야 한다.         | 높음   |\n| F23 | 관리자  | Repository 재분석 요청 | 관리자는 특정 GitHub Repository에 대한 AI 분석 오류 시 재분석을 요청할 수 있어야 한다.  | 높음   |\n| F24 | 관리자  | Project Card 관리      | 관리자는 잘못된 Repository Project Card를 숨김 처리할 수 있어야 한다.                | 높음   |",
+      "rationale": "시스템정의서 4.3 및 유즈케이스의 관리자 역할과 요구사항정의서의 정합성을 맞추기 위함.",
+      "expected_effect": "관리 기능이 요구사항에 포함되어 관리 시스템 구현 범위가 명확해짐.",
+      "recheck_condition": "요구사항정의서에 F22, F23, F24 등 관리자 관리 기능 요구사항이 추가되었는지 확인."
+    },
+    {
+      "id": "fix_002",
+      "linked_issue_id": "issue_002",
+      "target_artifact": "요구사항정의서.md > F01",
+      "change_type": "명확화",
+      "proposed_change": "로그인/인증 방식을 GitHub OAuth 및 소셜 기반 JWT 인증으로 통일 및 범위 확정",
+      "example": "[수정 전]\n| F01 | 회원 | 회원가입 및 로그인 | 사용자는 이메일, 소셜 기반 회원가입 및 JWT 로그인을 수행할 수 있어야 한다. | 높음 |\n\n[수정 후]\n| F01 | 회원 | 회원가입 및 로그인 | 사용자는 개발자 커뮤니티 특성을 감안해 GitHub OAuth 소셜 로그인 및 JWT 기반 세션 처리를 수행할 수 있어야 한다. (자체 이메일 회원가입은 초기 MVP에서 배제) | 높음 |",
+      "rationale": "시스템정의서 4.3의 GitHub OAuth 우선 적용 방침과 요구사항의 로그인 방식을 정합하게 조율.",
+      "expected_effect": "초기 MVP 단계에서의 회원 가입 구현 범위가 GitHub OAuth로 단일화되어 오버 엔지니어링 리스크 감소.",
+      "recheck_condition": "요구사항 F01에서 자체 이메일 가입이 제외되고 GitHub OAuth 및 소셜 기반 JWT 로그인으로 범위가 명확해졌는지 확인."
+    },
+    {
+      "id": "fix_003",
+      "linked_issue_id": "issue_003",
+      "target_artifact": "유즈케이스.md > UC-05 및 신규 UC 추가",
+      "change_type": "분리",
+      "proposed_change": "Repository 비교 분석 기능에 대한 유즈케이스를 별도 작성하거나 요구사항을 조정",
+      "example": "[수정 전]\n(비교 분석 유즈케이스 없음, UC-05 step 5에서 단순 '유사 repo나 비교 대상 제안'만 명시)\n\n[수정 후]\n## UC-09. Repository 비교 분석 (F06 관련)\n### 목적\n사용자는 두 개 이상의 Repository를 선택해 README Claim 및 구현 근거 신호를 상호 비교 분석한다.\n### 주요 사용자\n- 로그인 사용자\n- 비로그인 사용자\n### 기본 흐름\n1. 사용자가 상세 화면 또는 Radar Report에서 'Repository 비교'를 요청한다.\n2. 사용자가 비교 대상이 될 다른 Repository를 검색하여 추가한다.\n3. 시스템은 선택된 Repository들의 유형, Claim, 구현 근거 신호, 커뮤니티 신호를 나란히 비교 레이아웃으로 출력한다.\n4. 사용자는 비교 결과를 확인하고 individual repo로 이동할 수 있다.\n### 제공 기능\n- 비교 대상 레포 선택/제거\n- 핵심 요약 및 구현 신호 대비 레이아웃 제공",
+      "rationale": "요구사항 F06(Repository 비교)을 구체적인 사용자 시나리오로 변환하여 정합성을 보장.",
+      "expected_effect": "개발 및 기획팀이 비교 기능 화면 및 API 구성을 사전에 논의할 수 있는 사용자 시나리오 확보.",
+      "recheck_condition": "유즈케이스.md에 UC-09 Repository 비교 분석이 추가되었거나 요구사항의 F06이 삭제/조정되었는지 확인."
+    },
+    {
+      "id": "fix_004",
+      "linked_issue_id": "issue_004",
+      "target_artifact": "요구사항정의서.md > F12",
+      "change_type": "명확화",
+      "proposed_change": "관심 레포 변경 알림 채널 명시",
+      "example": "[수정 전]\n| F12 | 관심 관리 | 관심 레포 변경 알림 | 북마크한 레포에 star 급증, 업데이트, release 등록 등 주요 변화가 발생하면 사용자에게 알림을 제공해야 한다. | 중간 |\n\n[수정 후]\n| F12 | 관심 관리 | 관심 레포 변경 알림 | 북마크한 레포의 주요 변화 감지 시, 로그인한 사용자에게 웹 사이트 내 알림창(인앱 알림)을 통해 실시간 알림을 제공해야 한다. (이메일 및 SMS/푸시 발송은 제외) | 중간 |",
+      "rationale": "알림 시스템의 발송 인프라 범위를 '웹사이트 내부 알림 센터(인앱 알림)'로 구체화하여 명확성과 실행 가능성 확보.",
+      "expected_effect": "외부 알림 인프라(SMTP, Web Push API 등) 도입에 따른 개발 리스크 방지 및 일정 예측 가능성 제고.",
+      "recheck_condition": "요구사항정의서 F12에 '웹 사이트 내 알림창(인앱 알림)' 채널이 명확하게 기술되어 있는지 확인."
+    },
+    {
+      "id": "fix_005",
+      "linked_issue_id": "issue_005",
+      "target_artifact": "요구사항정의서.md > NF10",
+      "change_type": "재구성",
+      "proposed_change": "AI 분석의 한계와 불확실성 상태 처리를 고려한 정확성 비기능 요구사항 재정의",
+      "example": "[수정 전]\n| NF10 | 데이터 정확성 | AI 분석 신뢰성 | README 기반 분석 결과의 정확성을 최대한 보장해야 한다. | 높음 |\n\n[수정 후]\n| NF10 | 데이터 정확성 | AI 분석의 한계 처리 | AI 분석 결과의 한계를 감안하여, 분석 실패 및 근거 부족 상태 등 불확실성 상태를 구조화하여 저장하고, 화면상에 오류/예외 상황으로 명확히 구분 및 경고 처리해야 한다. | 높음 |",
+      "rationale": "시스템정의서 7.1.1 및 7.1.2에 기술된 구현 근거 신호 사상 및 분석 불확실성 예외 처리 설계를 비기능 요구사항에 반영하여 일치시킴.",
+      "expected_effect": "AI 분석의 한계를 기획/검증 기준에 반영하여 불필요한 정확성 분쟁 방지 및 견고한 에러 핸들링 설계 유도.",
+      "recheck_condition": "NF10 요구사항이 AI 분석 실패 및 불확실성 상태 표시에 대한 예외 처리 명세로 구체화되었는지 확인."
+    }
+  ],
+  "user_feedbacks": [
+    {
+      "timestamp": "2026-05-28T17:41:54",
+      "review_id": "review_001",
+      "issue_id": "issue_001",
+      "raw_feedback": "이건 문제 맞음. 앞으로 권한 구분은 더 강하게 봐줘.",
+      "internal_tag": "criteria_change_needed"
+    }
+  ],
+  "recheck_results": [
+    {
+      "issue_id": "issue_001",
+      "summary": "관리자(Admin) 권한 및 관리 기능 요구사항 누락",
+      "status": "resolved",
+      "recheck_condition": "요구사항정의서.md에 관리자용 권한 및 관련 기능적 요구사항이 명시되어 있는지 확인.",
+      "finding": "[Git 검증 완료] 해당 이슈 해결 커밋(11187bc)이 컨벤션을 준수하여 정상 등록되었습니다. 요구사항정의서.md 내에 관리자용 요구사항(F22, F23 등)이 추가된 것이 확인되었습니다.",
+      "rationale": "시스템정의서에 서술된 관리자 역할과 요구사항정의서 간의 정합성 불일치가 제거되었습니다.",
+      "action_required": "없음",
+      "git_status": "통과 (커밋: 11187bc)",
+      "commits": [
+        {
+          "hash": "11187bc",
+          "author": "Gemini Agent",
+          "date": "Fri May 29 13:47:04 2026 +0900",
+          "subject": "docs: 요구사항정의서에 F22-F24 관리자 기능 요구사항 추가",
+          "convention_valid": true,
+          "convention_msg": "통과"
+        }
+      ]
+    },
+    {
+      "issue_id": "issue_002",
+      "summary": "로그인/인증 방식 범위 정합성 불일치",
+      "status": "unresolved",
+      "recheck_condition": "두 문서에서 명시하는 로그인 수단 및 소셜 로그인 연동 범위가 일치하는지 확인.",
+      "finding": "문서의 변경 내용이 감지되지 않았거나 재검토 조건을 충족하지 않습니다.",
+      "rationale": "재검토 조건이 충족되었는지 검증 가능한 텍스트가 식별되지 않았습니다.",
+      "action_required": "수정 제안서(fix_plan.md)를 참고하여 문서를 수정하십시오.",
+      "git_status": "통과 (커밋: cf78c40)",
+      "commits": [
+        {
+          "hash": "cf78c40",
+          "author": "Gemini Agent",
+          "date": "Fri May 29 13:46:58 2026 +0900",
+          "subject": "docs: 로그인 인증 방식 명확화 및 비기능 정확성 요구사항 보완",
+          "convention_valid": true,
+          "convention_msg": "통과"
+        }
+      ]
+    },
+    {
+      "issue_id": "issue_003",
+      "summary": "Repository 비교 기능(F06)에 대한 상세 유즈케이스 부재",
+      "status": "unresolved",
+      "recheck_condition": "유즈케이스.md에 레포 비교 기능에 대한 시나리오가 추가되었거나 요구사항이 정합하게 조율되었는지 확인.",
+      "finding": "문서의 변경 내용이 감지되지 않았거나 재검토 조건을 충족하지 않습니다.",
+      "rationale": "재검토 조건이 충족되었는지 검증 가능한 텍스트가 식별되지 않았습니다.",
+      "action_required": "수정 제안서(fix_plan.md)를 참고하여 문서를 수정하십시오.",
+      "git_status": "통과 (커밋: 3d10f7f)",
+      "commits": [
+        {
+          "hash": "3d10f7f",
+          "author": "Gemini Agent",
+          "date": "Fri May 29 13:47:08 2026 +0900",
+          "subject": "docs: 유즈케이스 정의서에 UC-09 Repository 비교 분석 추가",
+          "convention_valid": true,
+          "convention_msg": "통과"
+        }
+      ]
+    },
+    {
+      "issue_id": "issue_004",
+      "summary": "관심 레포 변경 알림의 전달 채널 불명확",
+      "status": "unresolved",
+      "recheck_condition": "알림 수신 방식 및 채널 범위가 요구사항 및 유즈케이스에 명시되었는지 확인.",
+      "finding": "문서의 변경 내용이 감지되지 않았거나 재검토 조건을 충족하지 않습니다.",
+      "rationale": "재검토 조건이 충족되었는지 검증 가능한 텍스트가 식별되지 않았습니다.",
+      "action_required": "수정 제안서(fix_plan.md)를 참고하여 문서를 수정하십시오.",
+      "git_status": "통과 (커밋: cf78c40)",
+      "commits": [
+        {
+          "hash": "cf78c40",
+          "author": "Gemini Agent",
+          "date": "Fri May 29 13:46:58 2026 +0900",
+          "subject": "docs: 로그인 인증 방식 명확화 및 비기능 정확성 요구사항 보완",
+          "convention_valid": true,
+          "convention_msg": "통과"
+        }
+      ]
+    },
+    {
+      "issue_id": "issue_005",
+      "summary": "AI 분석 결과의 신뢰성 및 불확실성 상태 표현의 비기능 요구사항 반영",
+      "status": "unresolved",
+      "recheck_condition": "비기능 요구사항에 AI 불확실성/실패 상태 표시에 관한 설계 기준이 정합하게 보완되었는지 확인.",
+      "finding": "문서의 변경 내용이 감지되지 않았거나 재검토 조건을 충족하지 않습니다.",
+      "rationale": "재검토 조건이 충족되었는지 검증 가능한 텍스트가 식별되지 않았습니다.",
+      "action_required": "수정 제안서(fix_plan.md)를 참고하여 문서를 수정하십시오.",
+      "git_status": "통과 (커밋: cf78c40)",
+      "commits": [
+        {
+          "hash": "cf78c40",
+          "author": "Gemini Agent",
+          "date": "Fri May 29 13:46:58 2026 +0900",
+          "subject": "docs: 로그인 인증 방식 명확화 및 비기능 정확성 요구사항 보완",
+          "convention_valid": true,
+          "convention_msg": "통과"
+        }
+      ]
+    }
+  ]
+}

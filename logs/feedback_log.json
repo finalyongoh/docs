@@ -1,0 +1,23 @@
+[
+  {
+    "timestamp": "2026-05-28T17:41:54",
+    "review_id": "review_001",
+    "issue_id": "issue_001",
+    "raw_feedback": "이건 문제 맞음. 앞으로 권한 구분은 더 강하게 봐줘.",
+    "internal_tag": "criteria_change_needed"
+  },
+  {
+    "timestamp": "2026-05-28T23:45:00",
+    "review_id": "review_002",
+    "issue_id": "issue_006",
+    "raw_feedback": "시스템 정의서 자체의 표현식부터 문제라고 생각되는게 ~가 아닌 ~이다.라고 표현하는 문장들은 가독성만 떨어트리고 명확하지않다고 생각하는데",
+    "internal_tag": "criteria_change_needed"
+  },
+  {
+    "timestamp": "2026-05-28T23:53:00",
+    "review_id": "review_003",
+    "issue_id": "issue_007",
+    "raw_feedback": "fix_plan을 보니가 단순 ~을 넘어 ~한다 이런 문장도 제외시켜",
+    "internal_tag": "criteria_change_needed"
+  }
+]
