@@ -26,19 +26,25 @@
 - **기대 효과**: 화면 설계 및 프레임워크 구현 시 명칭 혼선으로 인한 리팩토링 리스크 예방.
 - **재검토 조건**: [시스템설계서.md](file:///mnt/c/Users/SSAFY/workspace/AgentHub/docs/%EC%8B%9C%EC%8A%A4%ED%85%9C%EC%84%A4%25B2%25AC%EC%84%9C.md) 내에서 서비스명이 'AgentHub'로 최종 확정 명시되었는지 확인.
 
-### [fix_010] OAuth Token 암호화 방식 및 JWT 세션 상세 스펙 명시
+### [fix_010] OAuth Token 암호화 방식, JWT 세션 스펙 및 세분화된 회원 탈퇴 데이터 정책 명시
 - **연결된 이슈 ID**: issue_010
-- **대상 산출물**: [시스템설계서.md](file:///mnt/c/Users/SSAFY/workspace/AgentHub/docs/%EC%8B%9C%EC%8A%A4%ED%85%9C%EC%84%A4%25B2%25AC%EC%84%9C.md) > 7.5 데이터 보관 정책 & 10.2 보안 설계
+- **대상 산출물**: [시스템설계서.md](file:///mnt/c/Users/SSAFY/workspace/AgentHub/docs/%EC%8B%9C%EC%8A%A4%ED%85%9C%EC%84%A4%EA%B3%84%EC%84%9C.md) > 7.5 데이터 보관 정책 & 10.2 보안 설계
 - **수정 유형**: 추가
-- **제안하는 변경 방향**: [시스템설계서.md](file:///mnt/c/Users/SSAFY/workspace/AgentHub/docs/%EC%8B%9C%EC%8A%A4%ED%85%9C%EC%84%A4%25B2%25AC%EC%84%9C.md)의 데이터 보관 정책 테이블과 보안 설계 항목의 `[확인 필요]`를 해제하고, 구체적인 암호화 알고리즘(AES-256-GCM) 및 토큰 만료 스펙을 기록합니다.
+- **제안하는 변경 방향**: [시스템설계서.md](file:///mnt/c/Users/SSAFY/workspace/AgentHub/docs/%EC%8B%9C%EC%8A%A4%ED%85%9C%EC%84%A4%EA%B3%84%EC%84%9C.md)의 데이터 보관 정책 테이블과 보안 설계 항목의 `[확인 필요]`를 해제하고, 구체적인 암호화 알고리즘(AES-256-GCM), 토큰 만료 스펙, 회원 탈퇴 시 계정 Soft Delete(30일 보관) 및 기여 내역 비식별화 보존 정책을 추가합니다.
 - **수정 예시 (Diff)**:
 ```diff
 === [7.5 데이터 보관 정책] 수정 내용 ===
+- |사용자 계정|탈퇴/삭제 정책 `[확인 필요]`|개인정보 처리방침 필요|
++ |사용자 계정|탈퇴 시 Soft Delete(논리 삭제) 처리 후, 오남용 방지 및 복구 지원을 위해 30일 유예 기간 보관 후 영구 삭제(Hard Delete)|개인정보보호법 준수|
+
 - |GitHub OAuth Token|필요한 경우 암호화 저장, 저장 범위 `[확인 필요]`|NF05|
-+ |GitHub OAuth Token|보안 요구사항 NF05에 따라 DB 저장 시 AES-256-GCM 알고리즘으로 양방향 암호화하여 저장하며, 암호화 키는 KMS(Key Management Service)를 사용해 관리함. 회원 탈퇴 시 즉시 물리적 삭제(Hard Delete) 처리함.|
++ |GitHub OAuth Token|DB 저장 시 AES-256-GCM 알고리즘으로 양방향 암호화하여 저장하며, 암호화 키는 KMS(Key Management Service)를 사용해 관리함. 회원 탈퇴 시 즉시 물리적 삭제(Hard Delete) 처리함.|
 
 - |JWT|클라이언트 저장 방식 및 만료 정책 `[확인 필요]`|보안 검토 필요|
 + |JWT|Access Token(만료 1시간, Client LocalStorage 저장), Refresh Token(만료 14일, DB 저장 및 Secure HttpOnly Cookie 제공)|
+
+- |커뮤니티 콘텐츠|삭제/숨김 상태로 관리 `[추정]`|물리 삭제 기준 `[확인 필요]`|
++ |커뮤니티 콘텐츠|탈퇴 시 삭제하지 않고 작성자명을 '탈퇴 회원'으로 비식별화(Anonymize) 처리|데이터 무결성 유지|
 
 === [10.2 보안 설계] 수정 내용 ===
 - |OAuth Token 보호|저장 시 암호화, 최소 Scope 사용|user_auth_tokens|암호화 방식 확인 필요|
@@ -47,9 +53,9 @@
 - |JWT 관리|Access Token 만료, Refresh Token 정책 적용 `[추정]`|Auth 모듈|만료 시간 확인 필요|
 + |JWT 관리|Access Token(1시간) 및 Refresh Token(14일) 만료 및 재발급 정책 적용|Auth 모듈|반영 완료|
 ```
-- **근거**: 민감 정보의 오남용을 방지하고 법적 보안 요건(암호화 강제)을 만족시키기 위함.
+- **근거**: 민감 정보의 오남용을 방지하고 법적 보안 요건(암호화 강제) 및 사용자 데이터 보호 정책을 만족시키기 위함.
 - **기대 효과**: 토큰 유출 시 복호화 위협 차단 및 세션 관리의 구체적 표준 아키텍처 제시.
-- **재검토 조건**: [시스템설계서.md](file:///mnt/c/Users/SSAFY/workspace/AgentHub/docs/%EC%8B%9C%EC%8A%A4%ED%85%9C%EC%84%A4%25B2%25AC%EC%84%9C.md)에 AES-256-GCM 암호화 방식 및 JWT 만료 정책이 구체적으로 명시되었는지 확인.
+- **재검토 조건**: [시스템설계서.md](file:///mnt/c/Users/SSAFY/workspace/AgentHub/docs/%EC%8B%9C%EC%8A%A4%ED%85%9C%EC%84%A4%EA%B3%84%EC%84%9C.md)에 AES-256-GCM 암호화 방식 및 JWT 만료 정책이 구체적으로 명시되었는지 확인.
 
 ### [fix_011] 외부 API 호출의 최대 재시도 임계값 명시
 - **연결된 이슈 ID**: issue_011

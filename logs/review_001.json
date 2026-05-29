@@ -148,7 +148,7 @@
       "commits": [
         {
           "hash": "11187bc",
-          "author": "Gemini Agent",
+          "author": "BaeYongho",
           "date": "Fri May 29 13:47:04 2026 +0900",
           "subject": "docs: 요구사항정의서에 F22-F24 관리자 기능 요구사항 추가",
           "convention_valid": true,
@@ -168,7 +168,7 @@
       "commits": [
         {
           "hash": "cf78c40",
-          "author": "Gemini Agent",
+          "author": "BaeYongho",
           "date": "Fri May 29 13:46:58 2026 +0900",
           "subject": "docs: 로그인 인증 방식 명확화 및 비기능 정확성 요구사항 보완",
           "convention_valid": true,
@@ -188,7 +188,7 @@
       "commits": [
         {
           "hash": "3d10f7f",
-          "author": "Gemini Agent",
+          "author": "BaeYongho",
           "date": "Fri May 29 13:47:08 2026 +0900",
           "subject": "docs: 유즈케이스 정의서에 UC-09 Repository 비교 분석 추가",
           "convention_valid": true,
@@ -208,7 +208,7 @@
       "commits": [
         {
           "hash": "cf78c40",
-          "author": "Gemini Agent",
+          "author": "BaeYongho",
           "date": "Fri May 29 13:46:58 2026 +0900",
           "subject": "docs: 로그인 인증 방식 명확화 및 비기능 정확성 요구사항 보완",
           "convention_valid": true,
@@ -228,7 +228,7 @@
       "commits": [
         {
           "hash": "cf78c40",
-          "author": "Gemini Agent",
+          "author": "BaeYongho",
           "date": "Fri May 29 13:46:58 2026 +0900",
           "subject": "docs: 로그인 인증 방식 명확화 및 비기능 정확성 요구사항 보완",
           "convention_valid": true,

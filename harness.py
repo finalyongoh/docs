@@ -435,16 +435,13 @@ def format_bootstrap_fix_plan(review_id, criteria_version, timestamp):
 - **대상 산출물**: 요구사항정의서.md > 기능적 요구사항
 - **수정 유형**: 추가
 - **제안하는 변경 방향**: 요구사항 정의서 표 하단에 관리자 전용 기능적 요구사항(F22, F23, F24)을 추가합니다.
-- **수정 예시**:
-```markdown
-[수정 전]
-(관리자 전용 요구사항 없음)
-
-[수정 후]
-| 번호  | 분류   | 요구사항명               | 요구사항 상세                                                       | 우선순위 |
-| F22 | 관리자  | 커뮤니티 신호 숨김/삭제   | 관리자는 부적절한 게시글, 댓글 등 커뮤니티 신호를 숨김 또는 삭제할 수 있어야 한다.         | 높음   |
-| F23 | 관리자  | Repository 재분석 요청 | 관리자는 특정 GitHub Repository에 대한 AI 분석 오류 시 재분석을 요청할 수 있어야 한다.  | 높음   |
-| F24 | 관리자  | Project Card 관리      | 관리자는 잘못된 Repository Project Card를 숨김 처리할 수 있어야 한다.                | 높음   |
+- **수정 예시 (Diff)**:
+```diff
+=== [기능적 요구사항 표] 추가 내용 ===
+- (관리자 전용 요구사항 없음)
++ | F22 | 관리자 | 커뮤니티 신호 숨김/삭제 | 관리자는 부적절한 게시글, 댓글 등 커뮤니티 신호를 숨김 또는 삭제할 수 있어야 한다. | 높음 |
++ | F23 | 관리자 | Repository 재분석 요청 | 관리자는 특정 GitHub Repository에 대한 AI 분석 오류 시 재분석을 요청할 수 있어야 한다.  | 높음 |
++ | F24 | 관리자 | Project Card 관리    | 관리자는 잘못된 Repository Project Card를 숨김 처리할 수 있어야 한다.                | 높음 |
 ```
 - **근거**: 시스템정의서 4.3 및 유즈케이스의 관리자 역할과 요구사항정의서의 정합성을 맞추기 위함.
 - **기대 효과**: 관리 기능이 요구사항에 포함되어 관리 시스템 구현 범위가 명확해짐.
@@ -455,13 +452,11 @@ def format_bootstrap_fix_plan(review_id, criteria_version, timestamp):
 - **대상 산출물**: 요구사항정의서.md > F01
 - **수정 유형**: 명확화
 - **제안하는 변경 방향**: F01의 상세 기술을 시스템정의서의 GitHub OAuth 우선 적용 방침에 부합하도록 소셜 로그인 및 JWT로 좁힙니다.
-- **수정 예시**:
-```markdown
-[수정 전]
-| F01 | 회원 | 회원가입 및 로그인 | 사용자는 이메일, 소셜 기반 회원가입 및 JWT 로그인을 수행할 수 있어야 한다. | 높음 |
-
-[수정 후]
-| F01 | 회원 | 회원가입 및 로그인 | 사용자는 개발자 커뮤니티 특성을 감안해 GitHub OAuth 소셜 로그인 및 JWT 기반 세션 처리를 수행할 수 있어야 한다. (자체 이메일 회원가입은 초기 MVP에서 배제) | 높음 |
+- **수정 예시 (Diff)**:
+```diff
+=== F01 회원가입 및 로그인 요구사항 상세 ===
+- 사용자는 이메일, 소셜 기반 회원가입 및 JWT 로그인을 수행할 수 있어야 한다.
++ 사용자는 개발자 커뮤니티 특성을 감안해 GitHub OAuth 소셜 로그인 및 JWT 기반 세션 처리를 수행할 수 있어야 한다. (자체 이메일 회원가입은 초기 MVP에서 배제)
 ```
 - **근거**: 시스템정의서 4.3의 GitHub OAuth 우선 적용 방침과 요구사항의 로그인 방식을 정합하게 조율.
 - **기대 효과**: 초기 MVP 단계에서의 회원 가입 구현 범위가 GitHub OAuth로 단일화되어 오버 엔지니어링 리스크 감소.
@@ -472,26 +467,24 @@ def format_bootstrap_fix_plan(review_id, criteria_version, timestamp):
 - **대상 산출물**: 유즈케이스.md > UC-05 및 신규 UC 추가
 - **수정 유형**: 분리
 - **제안하는 변경 방향**: 유즈케이스 정의서에 F06에 대응하는 상세 유즈케이스 시나리오를 신설하여 보완합니다.
-- **수정 예시**:
-```markdown
-[수정 전]
-(비교 분석 유즈케이스 없음, UC-05 step 5에서 단순 '유사 repo나 비교 대상 제안'만 명시)
-
-[수정 후]
-## UC-09. Repository 비교 분석 (F06 관련)
-### 목적
-사용자는 두 개 이상의 Repository를 선택해 README Claim 및 구현 근거 신호를 상호 비교 분석한다.
-### 주요 사용자
-- 로그인 사용자
-- 비로그인 사용자
-### 기본 흐름
-1. 사용자가 상세 화면 또는 Radar Report에서 'Repository 비교'를 요청한다.
-2. 사용자가 비교 대상이 될 다른 Repository를 검색하여 추가한다.
-3. 시스템은 선택된 Repository들의 유형, Claim, 구현 근거 신호, 커뮤니티 신호를 나란히 비교 레이아웃으로 출력한다.
-4. 사용자는 비교 결과를 확인하고 individual repo로 이동할 수 있다.
-### 제공 기능
-- 비교 대상 레포 선택/제거
-- 핵심 요약 및 구현 신호 대비 레이아웃 제공
+- **수정 예시 (Diff)**:
+```diff
+=== 유즈케이스.md 신규 시나리오 추가 ===
+- (비교 분석 유즈케이스 없음, UC-05 step 5에서 단순 '유사 repo나 비교 대상 제안'만 명시)
++ ## UC-09. Repository 비교 분석 (F06 관련)
++ ### 목적
++ 사용자는 두 개 이상의 Repository를 선택해 README Claim 및 구현 근거 신호를 상호 비교 분석한다.
++ ### 주요 사용자
++ - 로그인 사용자
++ - 비로그인 사용자
++ ### 기본 흐름
++ 1. 사용자가 상세 화면 또는 Radar Report에서 'Repository 비교'를 요청한다.
++ 2. 사용자가 비교 대상이 될 다른 Repository를 검색하여 추가한다.
++ 3. 시스템은 선택된 Repository들의 유형, Claim, 구현 근거 신호, 커뮤니티 신호를 나란히 비교 레이아웃으로 출력한다.
++ 4. 사용자는 비교 결과를 확인하고 individual repo로 이동할 수 있다.
++ ### 제공 기능
++ - 비교 대상 레포 선택/제거
++ - 핵심 요약 및 구현 신호 대비 레이아웃 제공
 ```
 - **근거**: 요구사항 F06(Repository 비교)을 구체적인 사용자 시나리오로 변환하여 정합성을 보장.
 - **기대 효과**: 개발 및 기획팀이 비교 기능 화면 및 API 구성을 사전에 논의할 수 있는 사용자 시나리오 확보.
@@ -502,13 +495,11 @@ def format_bootstrap_fix_plan(review_id, criteria_version, timestamp):
 - **대상 산출물**: 요구사항정의서.md > F12
 - **수정 유형**: 명확화
 - **제안하는 변경 방향**: F12 요구사항의 발송 채널을 '인앱 알림'으로 특정하여 기술합니다.
-- **수정 예시**:
-```markdown
-[수정 전]
-| F12 | 관심 관리 | 관심 레포 변경 알림 | 북마크한 레포에 star 급증, 업데이트, release 등록 등 주요 변화가 발생하면 사용자에게 알림을 제공해야 한다. | 중간 |
-
-[수정 후]
-| F12 | 관심 관리 | 관심 레포 변경 알림 | 북마크한 레포의 주요 변화 감지 시, 로그인한 사용자에게 웹 사이트 내 알림창(인앱 알림)을 통해 실시간 알림을 제공해야 한다. (이메일 및 SMS/푸시 발송은 제외) | 중간 |
+- **수정 예시 (Diff)**:
+```diff
+=== F12 관심 레포 변경 알림 요구사항 상세 ===
+- 북마크한 레포에 star 급증, 업데이트, release 등록 등 주요 변화가 발생하면 사용자에게 알림을 제공해야 한다.
++ 북마크한 레포의 주요 변화 감지 시, 로그인한 사용자에게 웹 사이트 내 알림창(인앱 알림)을 통해 실시간 알림을 제공해야 한다. (이메일 및 SMS/푸시 발송은 제외)
 ```
 - **근거**: 알림 시스템의 발송 인프라 범위를 '웹사이트 내부 알림 센터(인앱 알림)'로 구체화하여 명확성과 실행 가능성 확보.
 - **기대 효과**: 외부 알림 인프라(SMTP, Web Push API 등) 도입에 따른 개발 리스크 방지 및 일정 예측 가능성 제고.
@@ -519,13 +510,11 @@ def format_bootstrap_fix_plan(review_id, criteria_version, timestamp):
 - **대상 산출물**: 요구사항정의서.md > NF10
 - **수정 유형**: 재구성
 - **제안하는 변경 방향**: NF10(데이터 정확성)을 AI 시스템 한계 및 예외 처리에 맞추어 명확히 재정의합니다.
-- **수정 예시**:
-```markdown
-[수정 전]
-| NF10 | 데이터 정확성 | AI 분석 신뢰성 | README 기반 분석 결과의 정확성을 최대한 보장해야 한다. | 높음 |
-
-[수정 후]
-| NF10 | 데이터 정확성 | AI 분석의 한계 처리 | AI 분석 결과의 한계를 감안하여, 분석 실패 및 근거 부족 상태 등 불확실성 상태를 구조화하여 저장하고, 화면상에 오류/예외 상황으로 명확히 구분 및 경고 처리해야 한다. | 높음 |
+- **수정 예시 (Diff)**:
+```diff
+=== NF10 데이터 정확성 요구사항 상세 ===
+- README 기반 분석 결과의 정확성을 최대한 보장해야 한다.
++ AI 분석 결과의 한계를 감안하여, 분석 실패 및 근거 부족 상태 등 불확실성 상태를 구조화하여 저장하고, 화면상에 오류/예외 상황으로 명확히 구분 및 경고 처리해야 한다.
 ```
 - **근거**: 시스템정의서 7.1.1 및 7.1.2에 기술된 구현 근거 신호 사상 및 분석 불확실성 예외 처리 설계를 비기능 요구사항에 반영하여 일치시킴.
 - **기대 효과**: AI 분석의 한계를 기획/검증 기준에 반영하여 불필요한 정확성 분쟁 방지 및 견고한 에러 핸들링 설계 유도.
@@ -711,9 +700,10 @@ Do not return any other text, only JSON.
         
     # Generate Review Result and Fix Plan markdown files using templates or dynamic formatting
     timestamp = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+    criteria_version = criteria_yaml.split('criteria_version:')[1].split()[0].strip().replace("'", "").replace('"', '') if 'criteria_version:' in criteria_yaml else '0.1'
     
     # We will format issues as md
-    review_result_md = f"# 리뷰 결과: {review_id}\n\n- **평가 기준 버전**: {criteria_yaml.split('criteria_version:')[1].split()[0] if 'criteria_version:' in criteria_yaml else '0.1'}\n- **수행 일시**: {timestamp}\n\n## 1. 요약\nAI 기반 자동 검토 결과 총 {len(issues_json.get('issues', []))}개의 이슈가 식별되었습니다.\n\n"
+    review_result_md = f"# 리뷰 결과: {review_id}\n\n- **평가 기준 버전**: {criteria_version}\n- **수행 일시**: {timestamp}\n\n## 1. 요약\nAI 기반 자동 검토 결과 총 {len(issues_json.get('issues', []))}개의 이슈가 식별되었습니다.\n\n"
     review_result_md += "## 2. 입력 산출물 상태\n"
     for f in source_files:
         if os.path.exists(f):
@@ -775,18 +765,22 @@ Do not return any other text, only JSON.
     review_result_md += "- 사용자 피드백 수집 후 기준 개선 단계에서 후보군이 구체화됩니다.\n"
     
     # Format Fix Plan
-    fix_plan_md = f"# 수정 제안서: {review_id}\n\n- **평가 기준 버전**: 0.1\n- **수행 일시**: {timestamp}\n\n"
+    fix_plan_md = f"# 수정 제안서: {review_id}\n\n- **평가 기준 버전**: {criteria_version}\n- **수행 일시**: {timestamp}\n\n"
     fix_plan_md += "## 수정 가이드라인 목록\n\n"
     for sug in fix_json.get('suggestions', []):
+        example_content = sug.get('example', '')
+        if example_content.strip().startswith('```'):
+            formatted_example = example_content.strip()
+        else:
+            formatted_example = f"```diff\n{example_content}\n```"
+
         fix_plan_md += f"""### [{sug.get('id')}] {sug.get('proposed_change')}
 - **연결된 이슈 ID**: {sug.get('linked_issue_id')}
 - **대상 산출물**: {sug.get('target_artifact')}
 - **수정 유형**: {sug.get('change_type')}
 - **제안하는 변경 방향**: {sug.get('proposed_change')}
-- **수정 예시**:
-```markdown
-{sug.get('example')}
-```
+- **수정 예시 (Diff)**:
+{formatted_example}
 - **근거**: {sug.get('rationale')}
 - **기대 효과**: {sug.get('expected_effect')}
 - **재검토 조건**: {sug.get('recheck_condition')}
@@ -1107,7 +1101,7 @@ def cmd_recheck(args):
         print("  - Git Commit validation is disabled or not configured in criteria.")
         
     # Load current artifacts in workspace
-    source_files = ["시스템정의서.md", "요구사항정의서.md", "유즈케이스.md"]
+    source_files = ["시스템정의서.md", "요구사항정의서.md", "유즈케이스.md", "시스템설계서.md"]
     artifacts_content = ""
     for f in source_files:
         if os.path.exists(f):
@@ -1131,6 +1125,10 @@ def cmd_recheck(args):
         if os.path.exists("유즈케이스.md"):
             with open("유즈케이스.md", "r", encoding="utf-8") as rf:
                 usecase_content = rf.read()
+        design_content = ""
+        if os.path.exists("시스템설계서.md"):
+            with open("시스템설계서.md", "r", encoding="utf-8") as rf:
+                design_content = rf.read()
                 
         # Simulating document checks
         for issue in issues:
@@ -1168,6 +1166,24 @@ def cmd_recheck(args):
                     doc_status = "resolved"
                     finding = "유즈케이스.md UC-05의 주요 사용자에 비로그인 사용자가 정상 추가되었으며 조회 전용 흐름이 기술되었습니다."
                     rationale = "시스템정의서에 기술된 비로그인 사용자의 공개 신호 조회 권한 매핑 불일치가 해소되었습니다."
+                    action_required = "없음"
+            elif issue["id"] == "issue_009":
+                if "AgentHub" in design_content and "시스템 별칭|최종" in design_content:
+                    doc_status = "resolved"
+                    finding = "시스템설계서.md 내 서비스명이 'AgentHub'로 최종 확정 및 통일되었습니다."
+                    rationale = "타 기획 문서 및 시스템설계서 개요에서의 별칭 불일치 상태가 제거되었습니다."
+                    action_required = "없음"
+            elif issue["id"] == "issue_010":
+                if "AES-256-GCM" in design_content and "Soft Delete" in design_content and "1시간" in design_content:
+                    doc_status = "resolved"
+                    finding = "시스템설계서.md 내 OAuth 토큰 및 JWT 보안/만료 정책, 탈퇴 유예 정책이 구체적으로 명시되었습니다."
+                    rationale = "비기능 요구사항에 부합하는 AES-256-GCM 양방향 암호화 설계 및 토큰 수명 주기가 확정되었습니다."
+                    action_required = "없음"
+            elif issue["id"] == "issue_011":
+                if "최대 3회 지수 백오프" in design_content and "최대 2회 재시도" in design_content:
+                    doc_status = "resolved"
+                    finding = "시스템설계서.md 내 외부 API 호출 실패에 대한 지수 백오프 및 재시도 임계치가 정의되었습니다."
+                    rationale = "일시적 장애 복구 안정성을 유지하되, 무한 재시도로 인한 스레드 병목 및 비용 초과 리스크를 차단하였습니다."
                     action_required = "없음"
             
             raw_results.append({

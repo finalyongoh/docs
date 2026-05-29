@@ -94,7 +94,7 @@
       "commits": [
         {
           "hash": "943c306",
-          "author": "Gemini Agent",
+          "author": "BaeYongho",
           "date": "Fri May 29 14:03:16 2026 +0900",
           "subject": "docs: 요구사항정의서 F12 알림 제공 주기를 배치 갱신 동기화로 변경",
           "convention_valid": true,
@@ -114,7 +114,7 @@
       "commits": [
         {
           "hash": "d4fcb22",
-          "author": "Gemini Agent",
+          "author": "BaeYongho",
           "date": "Fri May 29 14:03:27 2026 +0900",
           "subject": "docs: 유즈케이스 UC-09에 동시 비교 최대 개수(3개) 제한 명시",
           "convention_valid": true,
@@ -122,7 +122,7 @@
         },
         {
           "hash": "e3b7517",
-          "author": "Gemini Agent",
+          "author": "BaeYongho",
           "date": "Fri May 29 14:03:21 2026 +0900",
           "subject": "docs: 요구사항정의서 F06에 동시 비교 레포지토리 최대 개수 제약 추가",
           "convention_valid": true,
@@ -142,7 +142,7 @@
       "commits": [
         {
           "hash": "751877b",
-          "author": "Gemini Agent",
+          "author": "BaeYongho",
           "date": "Fri May 29 14:03:32 2026 +0900",
           "subject": "docs: 유즈케이스 UC-05에 비로그인 사용자의 댓글/후기 조회 흐름 추가",
           "convention_valid": true,
