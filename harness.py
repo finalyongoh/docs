@@ -13,7 +13,7 @@ from datetime import datetime
 def make_file_links(text):
     if not isinstance(text, str):
         return text
-    source_files = ["시스템정의서.md", "요구사항정의서.md", "유즈케이스.md"]
+    source_files = ["시스템정의서.md", "요구사항정의서.md", "유즈케이스.md", "시스템설계서.md"]
     for f in source_files:
         if os.path.exists(f):
             abs_path = os.path.abspath(f)
