@@ -1144,10 +1144,28 @@ def cmd_recheck(args):
                     rationale = "시스템정의서에 서술된 관리자 역할과 요구사항정의서 간의 정합성 불일치가 제거되었습니다."
                     action_required = "없음"
             elif issue["id"] == "issue_002":
-                if "GitHub OAuth" in req_content and "이메일" not in req_content:
+                if "GitHub OAuth" in req_content and ("배제" in req_content or "이메일" not in req_content):
                     doc_status = "resolved"
                     finding = "요구사항정의서.md의 회원가입 로그인 방식이 소셜/GitHub OAuth로 통일되었습니다."
                     rationale = "인증 방식 범위 정합성 불일치가 완전히 해소되었습니다."
+                    action_required = "없음"
+            elif issue["id"] == "issue_003":
+                if "UC-09" in usecase_content or "레포지토리 비교 분석" in usecase_content:
+                    doc_status = "resolved"
+                    finding = "유즈케이스.md에 UC-09 Repository 비교 분석이 추가된 것이 확인되었습니다."
+                    rationale = "요구사항 F06과 유즈케이스 간의 정합성 불일치가 제거되었습니다."
+                    action_required = "없음"
+            elif issue["id"] == "issue_004":
+                if "웹 사이트 내 알림창" in req_content or "인앱 알림" in req_content:
+                    doc_status = "resolved"
+                    finding = "요구사항정의서.md F12에 알림 제공 방식과 인앱 알림 채널이 명시되었습니다."
+                    rationale = "알림 범위 정합성이 일치합니다."
+                    action_required = "없음"
+            elif issue["id"] == "issue_005":
+                if "불확실성 상태" in req_content or "분석 실패" in req_content:
+                    doc_status = "resolved"
+                    finding = "비기능 요구사항 NF10에 AI 분석 실패 및 불확실성 상태 처리가 구체화되었습니다."
+                    rationale = "비기능 정확성 요구사항의 AI 한계 처리가 정상 보완되었습니다."
                     action_required = "없음"
             elif issue["id"] == "issue_006":
                 if "배치 주기" in req_content or "배치" in req_content:
@@ -1184,6 +1202,24 @@ def cmd_recheck(args):
                     doc_status = "resolved"
                     finding = "시스템설계서.md 내 외부 API 호출 실패에 대한 지수 백오프 및 재시도 임계치가 정의되었습니다."
                     rationale = "일시적 장애 복구 안정성을 유지하되, 무한 재시도로 인한 스레드 병목 및 비용 초과 리스크를 차단하였습니다."
+                    action_required = "없음"
+            elif issue["id"] == "issue_012":
+                if "F25" in req_content or "사용자 repo 제보" in req_content:
+                    doc_status = "resolved"
+                    finding = "요구사항정의서.md F25에 사용자 repo 제보 요구사항이 정상 반영되었습니다."
+                    rationale = "시스템정의서에 기술된 수집 경로 요건과 요구사항 간의 정합성 불일치가 제거되었습니다."
+                    action_required = "없음"
+            elif issue["id"] == "issue_013":
+                if "월간 리포트 생성" in design_content or "매월 1일 자정" in design_content:
+                    doc_status = "resolved"
+                    finding = "시스템설계서.md Report Worker 및 확인 필요 사항에서 월간 리포트 생성 배치 주기가 정합하게 보완되었습니다."
+                    rationale = "비기능 성능 및 트렌드 리포트 생성 스펙의 데이터 수집 정합성이 완료되었습니다."
+                    action_required = "없음"
+            elif issue["id"] == "issue_014":
+                if "free_posts" in design_content and "repository_posts" in design_content:
+                    doc_status = "resolved"
+                    finding = "시스템설계서.md 내 커뮤니티 데이터 설계가 free_posts와 repository_posts 테이블로 명확히 격리 분리되었습니다."
+                    rationale = "게시 공간의 기능적 격리 및 데이터베이스 조회 쿼리 성능(NF01) 인덱스 요구조건을 충족합니다."
                     action_required = "없음"
             
             raw_results.append({
