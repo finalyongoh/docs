@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harness Human Decision",
+  "type": "object",
+  "required": [
+    "run_id",
+    "feedbacks",
+    "final_decisions"
+  ],
+  "properties": {
+    "run_id": {
+      "type": "string"
+    },
+    "feedbacks": {
+      "type": "array"
+    },
+    "final_decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "timestamp",
+          "decision",
+          "source"
+        ],
+        "properties": {
+          "timestamp": {
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "resolved",
+              "false_positive",
+              "criteria_approved",
+              "prompt_approved",
+              "rule_approved",
+              "rejected"
+            ]
+          },
+          "source": {
+            "const": "human"
+          },
+          "issue_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

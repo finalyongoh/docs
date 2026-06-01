@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harness Fix Log",
+  "type": "object",
+  "required": [
+    "fixes"
+  ],
+  "properties": {
+    "fixes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "change_group_id",
+          "suggestion_ids",
+          "change_risk",
+          "status",
+          "affected_files",
+          "rationale"
+        ],
+        "properties": {
+          "change_group_id": {
+            "type": "string"
+          },
+          "suggestion_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "change_risk": {
+            "enum": [
+              "auto_fix",
+              "approval_required",
+              "question_required"
+            ]
+          },
+          "status": {
+            "enum": [
+              "auto_applied",
+              "approval_pending",
+              "question_pending",
+              "approved_applied",
+              "skipped"
+            ]
+          },
+          "affected_files": {
+            "type": "array"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "approval_summary": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harness Run Manifest",
+  "type": "object",
+  "required": [
+    "run_id",
+    "run_type",
+    "status",
+    "runner_version",
+    "reviewer",
+    "criteria",
+    "prompts",
+    "work_packets",
+    "inputs",
+    "outputs",
+    "fixes",
+    "human_decision"
+  ],
+  "properties": {
+    "run_id": {
+      "type": "string"
+    },
+    "run_type": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "reviewer": {
+      "type": "object"
+    },
+    "criteria": {
+      "type": "object"
+    },
+    "prompts": {
+      "type": "object"
+    },
+    "work_packets": {
+      "type": "object"
+    },
+    "inputs": {
+      "type": "array"
+    },
+    "outputs": {
+      "type": "object"
+    },
+    "human_decision": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "runner_version": {
+      "type": "string"
+    },
+    "recheck_inputs": {
+      "type": "array"
+    },
+    "legacy_source": {
+      "type": "object"
+    },
+    "external_provider_runs": {
+      "type": "array"
+    },
+    "fixes": {
+      "type": "array"
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harness Review Result",
+  "type": "object",
+  "required": [
+    "issues",
+    "suggestions"
+  ],
+  "properties": {
+    "issues": {
+      "type": "array"
+    },
+    "suggestions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "linked_issue_id",
+          "target_artifact",
+          "change_type",
+          "proposed_change",
+          "example",
+          "rationale",
+          "expected_effect",
+          "recheck_condition",
+          "change_risk",
+          "change_group_id",
+          "risk_reason",
+          "affected_areas",
+          "requires_human_approval"
+        ],
+        "properties": {
+          "change_risk": {
+            "enum": [
+              "auto_fix",
+              "approval_required",
+              "question_required"
+            ]
+          },
+          "change_group_id": {
+            "type": "string"
+          },
+          "risk_reason": {
+            "type": "string"
+          },
+          "affected_areas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requires_human_approval": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

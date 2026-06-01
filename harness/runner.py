@@ -1,0 +1,999 @@
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+RUNNER_VERSION = "0.4.0"
+DEFAULT_ARTIFACTS = ["시스템정의서.md", "요구사항정의서.md", "유즈케이스.md", "시스템설계서.md"]
+PROMPT_FILES = {
+    "reviewer": "reviewer_v1.md",
+    "fix_suggester": "fix_suggester_v1.md",
+    "rechecker": "rechecker_v1.md",
+    "criteria_improver": "criteria_improver_v1.md",
+}
+REVIEW_ISSUE_FIELDS = ["id", "category", "severity", "view", "location", "summary", "reason", "impact", "recommendation", "recheck_condition"]
+FIX_FIELDS = ["id", "linked_issue_id", "target_artifact", "change_type", "proposed_change", "example", "rationale", "expected_effect", "recheck_condition"]
+FIX_RISK_FIELDS = ["change_risk", "change_group_id", "risk_reason", "affected_areas", "requires_human_approval"]
+FIX_LOG_FIELDS = ["change_group_id", "suggestion_ids", "change_risk", "status", "affected_files", "rationale"]
+RECHECK_FIELDS = ["issue_id", "status", "recheck_condition", "finding", "rationale", "action_required"]
+VALID_CHANGE_RISKS = {"auto_fix", "approval_required", "question_required"}
+VALID_FIX_STATUSES = {"auto_applied", "approval_pending", "question_pending", "approved_applied", "skipped"}
+
+
+def root_dir() -> Path:
+    return Path(__file__).resolve().parents[1]
+
+
+def now_iso() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as rf:
+        for chunk in iter(lambda: rf.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def ensure_dirs() -> None:
+    root = root_dir()
+    for path in [
+        root / "artifacts" / "current",
+        root / "harness" / "policies",
+        root / "harness" / "prompts",
+        root / "harness" / "templates",
+        root / "harness" / "schemas",
+        root / "harness" / "runs",
+    ]:
+        path.mkdir(parents=True, exist_ok=True)
+
+
+def artifact_root() -> Path:
+    current = root_dir() / "artifacts" / "current"
+    return current if current.exists() else root_dir()
+
+
+def policy_dir() -> Path:
+    new_dir = root_dir() / "harness" / "policies"
+    return new_dir if new_dir.exists() else root_dir() / "criteria"
+
+
+def prompt_dir() -> Path:
+    new_dir = root_dir() / "harness" / "prompts"
+    return new_dir if new_dir.exists() else root_dir() / "prompts"
+
+
+def latest_criteria_path() -> Path:
+    candidates: list[tuple[tuple[int, ...], Path]] = []
+    for path in policy_dir().glob("criteria_v*.yaml"):
+        match = re.fullmatch(r"criteria_v(\d+(?:\.\d+)*)\.yaml", path.name)
+        if match:
+            candidates.append((tuple(int(part) for part in match.group(1).split(".")), path))
+    if not candidates:
+        raise FileNotFoundError(f"No criteria_v*.yaml found under {policy_dir()}")
+    return sorted(candidates)[-1][1]
+
+
+def load_criteria() -> tuple[Path, dict[str, Any], str]:
+    path = latest_criteria_path()
+    text = path.read_text(encoding="utf-8")
+    return path, yaml.safe_load(text) or {}, text
+
+
+def criteria_path_for_version(version: str | None) -> Path:
+    if version:
+        candidate = policy_dir() / f"criteria_v{version}.yaml"
+        if candidate.exists():
+            return candidate
+    return latest_criteria_path()
+
+
+def prompt_path(name: str) -> Path:
+    pdir = prompt_dir()
+    versioned = pdir / PROMPT_FILES[name]
+    if versioned.exists():
+        return versioned
+    legacy = pdir / f"{name}.md"
+    if legacy.exists():
+        return legacy
+    raise FileNotFoundError(f"Prompt not found for {name}")
+
+
+def prompt_metadata(name: str) -> dict[str, str]:
+    path = prompt_path(name)
+    return {
+        "version": path.stem.rsplit("_v", 1)[-1] if "_v" in path.stem else "legacy",
+        "path": str(path.relative_to(root_dir())),
+        "sha256": sha256_file(path),
+    }
+
+
+def record_prompt(manifest: dict[str, Any], name: str) -> None:
+    manifest.setdefault("prompts", {})[name] = prompt_metadata(name)
+
+
+def generated_run_id(prefix: str) -> str:
+    return f"{prefix}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+
+
+def resolve_run_id(args: argparse.Namespace, prefix: str) -> str:
+    return args.run_id or getattr(args, "review_id", None) or generated_run_id(prefix)
+
+
+def run_dir(run_id: str) -> Path:
+    return root_dir() / "harness" / "runs" / run_id
+
+
+def write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def safe_copy2(src: Path, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if src.resolve() == dst.resolve():
+        return
+    shutil.copy2(src, dst)
+
+
+def read_manifest(rdir: Path) -> dict[str, Any]:
+    path = rdir / "manifest.json"
+    if not path.exists():
+        raise FileNotFoundError(f"Run manifest not found: {path}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_manifest(rdir: Path, manifest: dict[str, Any]) -> None:
+    write_json(rdir / "manifest.json", manifest)
+
+
+def path_record(path: Path, base: Path) -> dict[str, str]:
+    return {"path": str(path.relative_to(base)), "sha256": sha256_file(path)}
+
+
+def source_files_from_criteria(criteria: dict[str, Any], requested_file: str | None) -> list[str]:
+    if requested_file:
+        return [requested_file]
+    scope = criteria.get("review_scope")
+    if isinstance(scope, list) and scope:
+        return [str(item) for item in scope]
+    return DEFAULT_ARTIFACTS[:]
+
+
+def snapshot_inputs(files: list[str], rdir: Path) -> list[dict[str, str]]:
+    src_root = artifact_root()
+    input_dir = rdir / "inputs"
+    input_dir.mkdir(parents=True, exist_ok=False)
+    snapshots = []
+    missing = []
+    for filename in files:
+        src = src_root / filename
+        if not src.exists():
+            missing.append(filename)
+            continue
+        dst = input_dir / filename
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        safe_copy2(src, dst)
+        snapshots.append({"name": filename, "source_path": str(src.relative_to(root_dir())), "snapshot_path": str(dst.relative_to(rdir)), "sha256": sha256_file(dst)})
+    if missing:
+        raise FileNotFoundError("Missing artifact files: " + ", ".join(missing))
+    return snapshots
+
+
+def read_artifacts_from_run(rdir: Path, inputs: list[dict[str, str]]) -> str:
+    chunks = []
+    for item in inputs:
+        path = rdir / item["snapshot_path"]
+        chunks.append(f"\n\n=== FILE: {item['name']} ===\n" + path.read_text(encoding="utf-8"))
+    return "".join(chunks)
+
+
+def build_manifest(run_id: str, run_type: str, inputs: list[dict[str, str]], criteria_path: Path, criteria: dict[str, Any], prompt_names: list[str]) -> dict[str, Any]:
+    prompts = {name: prompt_metadata(name) for name in prompt_names}
+    return {
+        "run_id": run_id,
+        "run_type": run_type,
+        "status": "initialized",
+        "created_at": now_iso(),
+        "runner_version": RUNNER_VERSION,
+        "reviewer": {"type": "agent", "name": "codex", "external_provider": None},
+        "criteria": {"version": str(criteria.get("criteria_version", "unknown")), "path": str(criteria_path.relative_to(root_dir())), "sha256": sha256_file(criteria_path)},
+        "prompts": prompts,
+        "work_packets": {},
+        "inputs": inputs,
+        "outputs": {},
+        "fixes": [],
+        "human_decision": None,
+    }
+
+
+def validate_required(items: list[dict[str, Any]], fields: list[str], label: str) -> None:
+    for index, item in enumerate(items):
+        missing = [field for field in fields if field not in item]
+        if missing:
+            raise SystemExit(f"[Error] {label}[{index}] missing fields: {', '.join(missing)}")
+
+
+def normalize_suggestion_risk_defaults(data: dict[str, Any]) -> None:
+    for item in data.get("suggestions", []):
+        if any(field not in item for field in FIX_RISK_FIELDS):
+            item.setdefault("change_risk", "question_required")
+            item.setdefault("change_group_id", str(item.get("linked_issue_id", item.get("id", "ungrouped"))))
+            item.setdefault("risk_reason", "Legacy or incomplete suggestion; human clarification required before applying.")
+            item.setdefault("affected_areas", ["docs_only"])
+            item.setdefault("requires_human_approval", False)
+
+
+def validate_review_data(data: dict[str, Any], allow_legacy_defaults: bool = False) -> None:
+    validate_required(data.get("issues", []), REVIEW_ISSUE_FIELDS, "issues")
+    validate_required(data.get("suggestions", []), FIX_FIELDS, "suggestions")
+    if allow_legacy_defaults:
+        normalize_suggestion_risk_defaults(data)
+    for index, item in enumerate(data.get("suggestions", [])):
+        missing = [field for field in FIX_RISK_FIELDS if field not in item]
+        if missing:
+            raise SystemExit(f"[Error] suggestions[{index}] missing risk fields: {', '.join(missing)}")
+        if item.get("change_risk") not in VALID_CHANGE_RISKS:
+            raise SystemExit(f"[Error] suggestions[{index}] invalid change_risk: {item.get('change_risk')}")
+        if not isinstance(item.get("affected_areas"), list) or not item.get("affected_areas"):
+            raise SystemExit(f"[Error] suggestions[{index}] affected_areas must be a non-empty list")
+        expected_approval = item.get("change_risk") == "approval_required"
+        if bool(item.get("requires_human_approval")) != expected_approval:
+            raise SystemExit(f"[Error] suggestions[{index}] requires_human_approval must match change_risk")
+
+
+def validate_fix_log(data: dict[str, Any]) -> None:
+    entries = data.get("fixes", [])
+    validate_required(entries, FIX_LOG_FIELDS, "fixes")
+    for index, item in enumerate(entries):
+        if item.get("change_risk") not in VALID_CHANGE_RISKS:
+            raise SystemExit(f"[Error] fixes[{index}] invalid change_risk: {item.get('change_risk')}")
+        if item.get("status") not in VALID_FIX_STATUSES:
+            raise SystemExit(f"[Error] fixes[{index}] invalid status: {item.get('status')}")
+        if item.get("change_risk") == "auto_fix" and item.get("status") != "auto_applied":
+            raise SystemExit(f"[Error] fixes[{index}] auto_fix must be recorded as auto_applied")
+        if item.get("change_risk") == "approval_required" and item.get("status") not in {"approval_pending", "approved_applied", "skipped"}:
+            raise SystemExit(f"[Error] fixes[{index}] approval_required has invalid status")
+        if item.get("change_risk") == "question_required" and item.get("status") not in {"question_pending", "skipped"}:
+            raise SystemExit(f"[Error] fixes[{index}] question_required has invalid status")
+        if not isinstance(item.get("suggestion_ids"), list) or not item.get("suggestion_ids"):
+            raise SystemExit(f"[Error] fixes[{index}] suggestion_ids must be a non-empty list")
+        if not isinstance(item.get("affected_files"), list):
+            raise SystemExit(f"[Error] fixes[{index}] affected_files must be a list")
+
+
+def current_artifact_records(inputs: list[dict[str, str]]) -> list[dict[str, str]]:
+    records = []
+    for item in inputs:
+        name = item["name"]
+        path = artifact_root() / name
+        if not path.exists():
+            raise SystemExit(f"[Error] Current artifact not found: {path}")
+        records.append({"name": name, "path": str(path.relative_to(root_dir())), "sha256": sha256_file(path)})
+    return records
+
+
+def approved_change_groups(rdir: Path) -> set[str]:
+    data = load_human_decision(rdir)
+    groups = set()
+    for item in data.get("final_decisions", []):
+        if item.get("decision") == "change_group_approved" and item.get("change_group_id"):
+            groups.add(str(item["change_group_id"]))
+    return groups
+
+
+def normalize_recheck_status(status: str) -> str:
+    mapping = {"resolved": "resolved_candidate", "해결됨": "resolved_candidate", "partially_resolved": "partially_resolved", "부분 해결": "partially_resolved", "unresolved": "unresolved", "미해결": "unresolved", "new_issue": "new_issue", "새 이슈 발생": "new_issue", "pending": "pending", "확인 필요": "pending"}
+    return mapping.get(status, status)
+
+
+def legacy_log_path(review_id: str) -> Path:
+    return root_dir() / "logs" / f"{review_id}.json"
+
+
+def create_legacy_bridge_run(review_id: str) -> Path:
+    log_path = legacy_log_path(review_id)
+    if not log_path.exists():
+        raise FileNotFoundError(f"Run manifest or legacy log not found for: {review_id}")
+    rdir = run_dir(review_id)
+    if rdir.exists():
+        if (rdir / "manifest.json").exists():
+            return rdir
+        raise FileExistsError(f"Run directory exists without manifest: {rdir}")
+    legacy = json.loads(log_path.read_text(encoding="utf-8"))
+    rdir.mkdir(parents=True)
+    (rdir / "inputs").mkdir()
+    (rdir / "outputs").mkdir()
+    (rdir / "work").mkdir()
+    (rdir / "proposals").mkdir()
+    input_names = [str(name) for name in legacy.get("input_artifacts") or DEFAULT_ARTIFACTS]
+    inputs = []
+    legacy_input_dir = root_dir() / "inputs" / review_id
+    for name in input_names:
+        src = legacy_input_dir / name
+        if not src.exists():
+            src = artifact_root() / name
+        if not src.exists():
+            continue
+        dst = rdir / "inputs" / name
+        safe_copy2(src, dst)
+        inputs.append({"name": name, "source_path": str(src.relative_to(root_dir())), "snapshot_path": str(dst.relative_to(rdir)), "sha256": sha256_file(dst)})
+    criteria_path = criteria_path_for_version(str(legacy.get("criteria_version", "")))
+    criteria = yaml.safe_load(criteria_path.read_text(encoding="utf-8")) or {}
+    manifest = build_manifest(review_id, "legacy_review_bridge", inputs, criteria_path, criteria, [])
+    manifest["status"] = "bridged"
+    manifest["legacy_source"] = {"log": str(log_path.relative_to(root_dir())), "inputs": str(legacy_input_dir.relative_to(root_dir()))}
+    review_json = {"issues": legacy.get("issues", []), "suggestions": legacy.get("suggestions", [])}
+    write_json(rdir / "outputs" / "review_result.json", review_json)
+    manifest["outputs"]["review_result_json"] = path_record(rdir / "outputs" / "review_result.json", rdir)
+    legacy_output_dir = root_dir() / "outputs" / review_id
+    for filename in ["review_result.md", "fix_plan.md", "recheck_result.md"]:
+        src = legacy_output_dir / filename
+        if src.exists():
+            dst = rdir / "outputs" / filename
+            safe_copy2(src, dst)
+            manifest["outputs"][Path(filename).stem] = path_record(dst, rdir)
+    proposal = legacy_output_dir / "criteria_change_proposal.md"
+    if proposal.exists():
+        dst = rdir / "proposals" / "criteria_change_proposal.md"
+        safe_copy2(proposal, dst)
+        manifest["outputs"]["criteria_change_proposal"] = path_record(dst, rdir)
+    write_manifest(rdir, manifest)
+    return rdir
+
+
+def get_run_dir_or_bridge(run_id: str) -> Path:
+    rdir = run_dir(run_id)
+    if (rdir / "manifest.json").exists():
+        return rdir
+    return create_legacy_bridge_run(run_id)
+
+
+def load_human_decision(rdir: Path) -> dict[str, Any]:
+    path = rdir / "human_decision.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return {"run_id": rdir.name, "created_at": now_iso(), "feedbacks": [], "final_decisions": []}
+
+
+def has_final_decision(rdir: Path, decision: str) -> bool:
+    data = load_human_decision(rdir)
+    return any(item.get("decision") == decision for item in data.get("final_decisions", []))
+
+
+def render_review_packet(run_id: str, criteria_text: str, artifacts: str) -> str:
+    return f"""# Review Packet: {run_id}
+
+## Agent Task
+Review the artifacts using the criteria. Produce `review_result.md`, `review_result.json`, and `fix_plan.md`. Do not call external APIs. Do not edit artifacts.
+
+## Reviewer Prompt
+{prompt_path('reviewer').read_text(encoding='utf-8')}
+
+## Fix Suggester Prompt
+{prompt_path('fix_suggester').read_text(encoding='utf-8')}
+
+## Criteria
+```yaml
+{criteria_text}
+```
+
+## Output JSON Contract
+```json
+{{
+  "issues": [{{"id":"string","category":"문제 | 확인 질문 | 제안","severity":"Critical | Major | Minor | Suggestion","view":"충분성 | 명확성 | 정합성 | 실행 가능성 | 적정성","location":"string","summary":"string","reason":"string","impact":"string","recommendation":"string","recheck_condition":"string"}}],
+  "suggestions": [{{"id":"string","linked_issue_id":"string","target_artifact":"string","change_type":"추가 | 명확화 | 삭제 | 분리 | 재구성 | 검증 필요","proposed_change":"string","example":"string","rationale":"string","expected_effect":"string","recheck_condition":"string","change_risk":"auto_fix | approval_required | question_required","change_group_id":"string","risk_reason":"string","affected_areas":["docs_only | product_scope | system_design | api | db | auth | security | mvp | implementation_cost"],"requires_human_approval":false}}]
+}}
+```
+
+## Risk Policy
+- `auto_fix`: 문서 내부 근거가 명확한 정합성, 용어 통일, trace, 표현 명확화.
+- `approval_required`: 제품 범위, 설계 방향, DB/API/Auth/Security, MVP, 개발 작업량에 영향.
+- `question_required`: 문서만으로 어느 쪽이 맞는지 결정 불가.
+
+## Artifacts
+{artifacts}
+"""
+
+
+def render_recheck_packet(run_id: str, issues: list[dict[str, Any]], artifacts: str) -> str:
+    return f"""# Recheck Packet: {run_id}
+
+## Agent Task
+Recheck only existing issues against current artifacts. Produce `recheck_result.md` and `recheck_result.json`. Do not call external APIs. Do not edit artifacts.
+
+## Rechecker Prompt
+{prompt_path('rechecker').read_text(encoding='utf-8')}
+
+## Original Issues
+```json
+{json.dumps(issues, ensure_ascii=False, indent=2)}
+```
+
+## Output JSON Contract
+```json
+{{
+  "recheck_results": [{{"issue_id":"string","status":"resolved | partially_resolved | unresolved | new_issue | pending","recheck_condition":"string","finding":"string","rationale":"string","action_required":"string"}}]
+}}
+```
+
+## Current Artifacts
+{artifacts}
+"""
+
+
+def render_fix_packet(run_id: str, review_data: dict[str, Any], fix_plan: str, current_records: list[dict[str, str]], approved_only: bool) -> str:
+    suggestions = review_data.get("suggestions", [])
+    mode = "approved-only" if approved_only else "auto-and-proposal"
+    if approved_only:
+        task = "Apply only suggestions whose change_group_id has human approval. Do not apply unapproved or question_required changes."
+    else:
+        task = "Apply auto_fix suggestions to artifacts/current/*.md. Do not apply approval_required or question_required changes; write proposals/questions for them."
+    return f"""# Fix Packet: {run_id}
+
+## Agent Task
+{task} Work only in `artifacts/current/`. Do not edit root docs, criteria, prompts, or harness rules. Do not mark issues resolved.
+
+## Mode
+{mode}
+
+## Current Artifact Hashes
+```json
+{json.dumps(current_records, ensure_ascii=False, indent=2)}
+```
+
+## Fix Plan
+{fix_plan}
+
+## Structured Suggestions
+```json
+{json.dumps(suggestions, ensure_ascii=False, indent=2)}
+```
+
+## Fix Log JSON Contract
+```json
+{{
+  "fixes": [{{
+    "change_group_id": "string",
+    "suggestion_ids": ["string"],
+    "change_risk": "auto_fix | approval_required | question_required",
+    "status": "auto_applied | approval_pending | question_pending | approved_applied | skipped",
+    "affected_files": [{{"path":"artifacts/current/file.md","before_sha256":"string","after_sha256":"string"}}],
+    "rationale": "string",
+    "approval_summary": "string",
+    "questions": ["string"]
+  }}]
+}}
+```
+"""
+
+
+def render_criteria_packet(run_id: str, manifest: dict[str, Any], criteria_text: str, decision_text: str) -> str:
+    return f"""# Criteria Proposal Packet: {run_id}
+
+## Agent Task
+Analyze feedback and run history. Produce `proposals/criteria_change_proposal.md` only. Do not apply criteria.
+
+## Criteria Improver Prompt
+{prompt_path('criteria_improver').read_text(encoding='utf-8')}
+
+## Current Criteria
+```yaml
+{criteria_text}
+```
+
+## Manifest
+```json
+{json.dumps(manifest, ensure_ascii=False, indent=2)}
+```
+
+## Human Decisions
+```json
+{decision_text}
+```
+"""
+
+
+def cmd_init(_: argparse.Namespace) -> None:
+    ensure_dirs()
+    copied = 0
+    for filename in DEFAULT_ARTIFACTS:
+        source = root_dir() / filename
+        target = artifact_root() / filename
+        if source.exists() and artifact_root() != root_dir() and not target.exists():
+            safe_copy2(source, target)
+            copied += 1
+    print(f"[Harness] Initialized agent-led structure. Copied {copied} artifacts.")
+
+
+def cmd_prepare_review(args: argparse.Namespace) -> None:
+    ensure_dirs()
+    run_id = resolve_run_id(args, "run_review")
+    criteria_path, criteria, criteria_text = load_criteria()
+    files = source_files_from_criteria(criteria, args.file)
+    missing = [filename for filename in files if not (artifact_root() / filename).exists()]
+    if missing:
+        raise SystemExit("[Error] Missing artifact files: " + ", ".join(missing))
+    rdir = run_dir(run_id)
+    if rdir.exists():
+        raise SystemExit(f"[Error] Run already exists and is immutable: {rdir}")
+    rdir.mkdir(parents=True)
+    (rdir / "outputs").mkdir()
+    (rdir / "work").mkdir()
+    (rdir / "proposals").mkdir()
+    inputs = snapshot_inputs(files, rdir)
+    manifest = build_manifest(run_id, "review", inputs, criteria_path, criteria, ["reviewer", "fix_suggester"])
+    packet = rdir / "work" / "review_packet.md"
+    packet.write_text(render_review_packet(run_id, criteria_text, read_artifacts_from_run(rdir, inputs)), encoding="utf-8")
+    manifest["work_packets"]["review"] = path_record(packet, rdir)
+    manifest["status"] = "review_prepared"
+    write_manifest(rdir, manifest)
+    print(f"[Harness] Review packet prepared: {packet}")
+
+
+def cmd_record_review(args: argparse.Namespace) -> None:
+    run_id = resolve_run_id(args, "run_review")
+    rdir = get_run_dir_or_bridge(run_id)
+    manifest = read_manifest(rdir)
+    review_json_src = Path(args.review_json)
+    review_md_src = Path(args.review_md)
+    fix_plan_src = Path(args.fix_plan_md)
+    for src in [review_json_src, review_md_src, fix_plan_src]:
+        if not src.exists():
+            raise SystemExit(f"[Error] Missing record input: {src}")
+    data = json.loads(review_json_src.read_text(encoding="utf-8"))
+    validate_review_data(data)
+    outputs = rdir / "outputs"
+    outputs.mkdir(exist_ok=True)
+    targets = {
+        "review_result_json": outputs / "review_result.json",
+        "review_result": outputs / "review_result.md",
+        "fix_plan": outputs / "fix_plan.md",
+    }
+    safe_copy2(review_json_src, targets["review_result_json"])
+    safe_copy2(review_md_src, targets["review_result"])
+    safe_copy2(fix_plan_src, targets["fix_plan"])
+    for key, target in targets.items():
+        manifest["outputs"][key] = path_record(target, rdir)
+    manifest["status"] = "reviewed"
+    write_manifest(rdir, manifest)
+    print(f"[Harness] Review outputs recorded: {outputs}")
+
+
+def cmd_prepare_fix(args: argparse.Namespace) -> None:
+    ensure_dirs()
+    run_id = resolve_run_id(args, "run_review")
+    rdir = get_run_dir_or_bridge(run_id)
+    manifest = read_manifest(rdir)
+    if "review_result_json" not in manifest.get("outputs", {}):
+        raise SystemExit("[Error] Review must be recorded before prepare-fix.")
+    review_json = rdir / manifest["outputs"]["review_result_json"]["path"]
+    fix_plan_path = rdir / manifest.get("outputs", {}).get("fix_plan", {}).get("path", "outputs/fix_plan.md")
+    review_data = json.loads(review_json.read_text(encoding="utf-8"))
+    validate_review_data(review_data, allow_legacy_defaults=True)
+    approved_only = bool(getattr(args, "approved_only", False))
+    if approved_only:
+        approved = approved_change_groups(rdir)
+        review_data["suggestions"] = [item for item in review_data.get("suggestions", []) if item.get("change_group_id") in approved and item.get("change_risk") == "approval_required"]
+        if not review_data["suggestions"]:
+            raise SystemExit("[Error] No approved change groups available for approved fix packet.")
+    else:
+        if manifest.get("work_packets", {}).get("fix"):
+            raise SystemExit("[Error] Fix packet already exists and is immutable. Use prepare-approved-fix for approved groups.")
+    current_records = current_artifact_records(manifest.get("inputs", []))
+    if approved_only:
+        existing = [key for key in manifest.get("work_packets", {}) if key.startswith("approved_fix")]
+        packet_index = len(existing) + 1
+        packet_name = f"approved_fix_packet_{packet_index:02d}.md"
+        packet_key = f"approved_fix_{packet_index:02d}"
+    else:
+        packet_name = "fix_packet.md"
+        packet_key = "fix"
+    packet = rdir / "work" / packet_name
+    if packet.exists():
+        raise SystemExit(f"[Error] Fix packet already exists and is immutable: {packet}")
+    packet.write_text(render_fix_packet(run_id, review_data, fix_plan_path.read_text(encoding="utf-8"), current_records, approved_only), encoding="utf-8")
+    manifest.setdefault("work_packets", {})[packet_key] = path_record(packet, rdir)
+    manifest["status"] = "approved_fix_prepared" if approved_only else "fix_prepared"
+    write_manifest(rdir, manifest)
+    print(f"[Harness] Fix packet prepared: {packet}")
+
+
+def cmd_record_fix(args: argparse.Namespace) -> None:
+    run_id = resolve_run_id(args, "run_review")
+    rdir = get_run_dir_or_bridge(run_id)
+    manifest = read_manifest(rdir)
+    fix_json_src = Path(args.fix_log_json)
+    fix_md_src = Path(args.fix_log_md)
+    for src in [fix_json_src, fix_md_src]:
+        if not src.exists():
+            raise SystemExit(f"[Error] Missing record input: {src}")
+    data = json.loads(fix_json_src.read_text(encoding="utf-8"))
+    validate_fix_log(data)
+    outputs = rdir / "outputs"
+    outputs.mkdir(exist_ok=True)
+    index = len(manifest.get("fixes", [])) + 1
+    json_target = outputs / f"fix_log_{index:02d}.json"
+    md_target = outputs / f"fix_log_{index:02d}.md"
+    write_json(json_target, data)
+    safe_copy2(fix_md_src, md_target)
+    record = {"index": index, "created_at": now_iso(), "fix_log_json": path_record(json_target, rdir), "fix_log": path_record(md_target, rdir)}
+    manifest.setdefault("fixes", []).append(record)
+    manifest.setdefault("outputs", {})[f"fix_log_{index:02d}_json"] = record["fix_log_json"]
+    manifest["outputs"][f"fix_log_{index:02d}"] = record["fix_log"]
+    statuses = {item.get("status") for item in data.get("fixes", [])}
+    manifest["status"] = "fix_recorded"
+    if "approval_pending" in statuses or "question_pending" in statuses:
+        manifest["status"] = "fix_pending_human"
+    if "approved_applied" in statuses:
+        manifest["status"] = "approved_fix_recorded"
+    write_manifest(rdir, manifest)
+    print(f"[Harness] Fix outputs recorded: {outputs}")
+
+
+def cmd_approve_change(args: argparse.Namespace) -> None:
+    run_id = resolve_run_id(args, "run_review")
+    rdir = get_run_dir_or_bridge(run_id)
+    manifest = read_manifest(rdir)
+    path = rdir / "human_decision.json"
+    decision = load_human_decision(rdir)
+    entry = {"timestamp": now_iso(), "decision": "change_group_approved", "change_group_id": args.change_group_id, "source": "human"}
+    if args.text:
+        entry["text"] = args.text
+    if getattr(args, "change_group_id", None):
+        entry["change_group_id"] = args.change_group_id
+    decision.setdefault("final_decisions", []).append(entry)
+    write_json(path, decision)
+    manifest["human_decision"] = "human_decision.json"
+    write_manifest(rdir, manifest)
+    print(f"[Harness] Approved change group in {path}")
+
+
+def cmd_prepare_recheck(args: argparse.Namespace) -> None:
+    ensure_dirs()
+    run_id = resolve_run_id(args, "run_review")
+    rdir = get_run_dir_or_bridge(run_id)
+    manifest = read_manifest(rdir)
+    if not manifest.get("fixes") and manifest.get("run_type") != "legacy_review_bridge":
+        raise SystemExit("[Error] Fix must be recorded before prepare-recheck. Run prepare-fix and record-fix first.")
+    record_prompt(manifest, "rechecker")
+    review_json = rdir / manifest.get("outputs", {}).get("review_result_json", {}).get("path", "outputs/review_result.json")
+    if not review_json.exists():
+        raise SystemExit(f"[Error] Review JSON not found: {review_json}")
+    issues = json.loads(review_json.read_text(encoding="utf-8")).get("issues", [])
+    if not issues:
+        raise SystemExit("[Error] No issues found to recheck.")
+    work = rdir / "work"
+    work.mkdir(exist_ok=True)
+    recheck_input_dir = work / "recheck_inputs"
+    if recheck_input_dir.exists():
+        raise SystemExit(f"[Error] Recheck inputs already exist and are immutable: {recheck_input_dir}")
+    recheck_input_dir.mkdir()
+    artifacts = ""
+    recheck_inputs = []
+    for item in manifest.get("inputs", []):
+        name = item["name"]
+        src = artifact_root() / name
+        if not src.exists():
+            raise SystemExit(f"[Error] Current artifact not found for recheck: {src}")
+        dst = recheck_input_dir / name
+        safe_copy2(src, dst)
+        recheck_inputs.append({"name": name, "source_path": str(src.relative_to(root_dir())), "snapshot_path": str(dst.relative_to(rdir)), "sha256": sha256_file(dst)})
+        artifacts += f"\n\n=== FILE: {name} ===\n" + dst.read_text(encoding="utf-8")
+    manifest["recheck_inputs"] = recheck_inputs
+    packet = work / "recheck_packet.md"
+    packet.write_text(render_recheck_packet(run_id, issues, artifacts), encoding="utf-8")
+    manifest["work_packets"]["recheck"] = path_record(packet, rdir)
+    manifest["status"] = "recheck_prepared"
+    write_manifest(rdir, manifest)
+    print(f"[Harness] Recheck packet prepared: {packet}")
+
+
+def cmd_record_recheck(args: argparse.Namespace) -> None:
+    run_id = resolve_run_id(args, "run_review")
+    rdir = get_run_dir_or_bridge(run_id)
+    manifest = read_manifest(rdir)
+    recheck_json_src = Path(args.recheck_json)
+    recheck_md_src = Path(args.recheck_md)
+    for src in [recheck_json_src, recheck_md_src]:
+        if not src.exists():
+            raise SystemExit(f"[Error] Missing record input: {src}")
+    data = json.loads(recheck_json_src.read_text(encoding="utf-8"))
+    results = data.get("recheck_results", [])
+    validate_required(results, RECHECK_FIELDS, "recheck_results")
+    for result in results:
+        result["status"] = normalize_recheck_status(str(result.get("status", "")))
+    outputs = rdir / "outputs"
+    outputs.mkdir(exist_ok=True)
+    normalized_json = outputs / "recheck_result.json"
+    write_json(normalized_json, {"recheck_results": results})
+    recheck_md = outputs / "recheck_result.md"
+    safe_copy2(recheck_md_src, recheck_md)
+    manifest["outputs"]["recheck_result_json"] = path_record(normalized_json, rdir)
+    manifest["outputs"]["recheck_result"] = path_record(recheck_md, rdir)
+    manifest["status"] = "rechecked"
+    write_manifest(rdir, manifest)
+    print(f"[Harness] Recheck outputs recorded: {outputs}")
+
+
+def cmd_prepare_criteria(args: argparse.Namespace) -> None:
+    ensure_dirs()
+    run_id = resolve_run_id(args, "run_review")
+    rdir = get_run_dir_or_bridge(run_id)
+    manifest = read_manifest(rdir)
+    record_prompt(manifest, "criteria_improver")
+    _, _, criteria_text = load_criteria()
+    decision_path = rdir / "human_decision.json"
+    decision_text = decision_path.read_text(encoding="utf-8") if decision_path.exists() else "{}"
+    packet = rdir / "work" / "criteria_proposal_packet.md"
+    packet.parent.mkdir(exist_ok=True)
+    packet.write_text(render_criteria_packet(run_id, manifest, criteria_text, decision_text), encoding="utf-8")
+    manifest["work_packets"]["criteria_proposal"] = path_record(packet, rdir)
+    manifest["status"] = "criteria_proposal_prepared"
+    write_manifest(rdir, manifest)
+    print(f"[Harness] Criteria proposal packet prepared: {packet}")
+
+
+def cmd_record_criteria(args: argparse.Namespace) -> None:
+    run_id = resolve_run_id(args, "run_review")
+    rdir = get_run_dir_or_bridge(run_id)
+    manifest = read_manifest(rdir)
+    src = Path(args.proposal_md)
+    if not src.exists():
+        raise SystemExit(f"[Error] Missing proposal input: {src}")
+    dst = rdir / "proposals" / "criteria_change_proposal.md"
+    dst.parent.mkdir(exist_ok=True)
+    safe_copy2(src, dst)
+    manifest["outputs"]["criteria_change_proposal"] = path_record(dst, rdir)
+    manifest["status"] = "criteria_proposed"
+    write_manifest(rdir, manifest)
+    print(f"[Harness] Criteria proposal recorded: {dst}")
+
+
+def cmd_feedback(args: argparse.Namespace) -> None:
+    run_id = resolve_run_id(args, "run_review")
+    rdir = get_run_dir_or_bridge(run_id)
+    manifest = read_manifest(rdir)
+    path = rdir / "human_decision.json"
+    decision = load_human_decision(rdir)
+    decision.setdefault("feedbacks", []).append({"timestamp": now_iso(), "issue_id": args.issue_id, "raw_feedback": args.text, "source": "human"})
+    write_json(path, decision)
+    manifest["human_decision"] = "human_decision.json"
+    write_manifest(rdir, manifest)
+    print(f"[Harness] Recorded human feedback in {path}")
+
+
+def cmd_decide(args: argparse.Namespace) -> None:
+    run_id = resolve_run_id(args, "run_review")
+    rdir = get_run_dir_or_bridge(run_id)
+    manifest = read_manifest(rdir)
+    path = rdir / "human_decision.json"
+    decision = load_human_decision(rdir)
+    entry = {"timestamp": now_iso(), "decision": args.decision, "source": "human"}
+    if args.issue_id:
+        entry["issue_id"] = args.issue_id
+    if args.text:
+        entry["text"] = args.text
+    if getattr(args, "change_group_id", None):
+        entry["change_group_id"] = args.change_group_id
+    decision.setdefault("final_decisions", []).append(entry)
+    write_json(path, decision)
+    manifest["human_decision"] = "human_decision.json"
+    write_manifest(rdir, manifest)
+    print(f"[Harness] Recorded human decision in {path}")
+
+
+def cmd_apply_criteria(args: argparse.Namespace) -> None:
+    run_id = resolve_run_id(args, "run_review")
+    rdir = get_run_dir_or_bridge(run_id)
+    if not has_final_decision(rdir, "criteria_approved"):
+        raise SystemExit("[Error] Human criteria approval is required in human_decision.json before apply-criteria.")
+    proposal_path = rdir / "proposals" / "criteria_change_proposal.md"
+    if not proposal_path.exists():
+        raise SystemExit(f"[Error] Criteria proposal not found: {proposal_path}")
+    blocks = re.findall(r"```yaml\s*(.*?)\s*```", proposal_path.read_text(encoding="utf-8"), re.DOTALL)
+    if not blocks:
+        raise SystemExit("[Error] No YAML block found in criteria proposal.")
+    parsed = yaml.safe_load(blocks[0]) or {}
+    version = str(parsed.get("criteria_version", "")).strip()
+    if not version:
+        raise SystemExit("[Error] Proposed criteria YAML has no criteria_version.")
+    target = policy_dir() / f"criteria_v{version}.yaml"
+    if target.exists():
+        raise SystemExit(f"[Error] Criteria version already exists: {target}")
+    target.write_text(blocks[0].strip() + "\n", encoding="utf-8")
+    changelog = policy_dir() / "criteria_changelog.md"
+    with changelog.open("a", encoding="utf-8") as wf:
+        wf.write(f"\n### v{version} ({datetime.now().strftime('%Y-%m-%d')})\n")
+        wf.write(f"- **설명**: run `{run_id}`의 승인된 기준 변경 제안을 적용.\n")
+        wf.write(f"- **근거 문서**: `{proposal_path.relative_to(root_dir())}`\n")
+    print(f"[Harness] Applied approved criteria: {target}")
+
+
+def call_gemini_api(prompt: str, api_key: str | None = None, response_json: bool = False, model: str = "gemini-1.5-flash") -> str:
+    import urllib.request
+
+    api_key = api_key or os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        raise ValueError("GEMINI_API_KEY is required for provider runs.")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    payload: dict[str, Any] = {"contents": [{"role": "user", "parts": [{"text": prompt}]}]}
+    if response_json:
+        payload["generationConfig"] = {"responseMimeType": "application/json"}
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req) as response:
+        body = response.read().decode("utf-8")
+    data = json.loads(body)
+    candidates = data.get("candidates", [])
+    if not candidates:
+        raise RuntimeError("Gemini API returned no candidates: " + body)
+    return candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+
+
+def cmd_run_provider(args: argparse.Namespace) -> None:
+    run_id = resolve_run_id(args, "run_review")
+    rdir = get_run_dir_or_bridge(run_id)
+    manifest = read_manifest(rdir)
+    if args.provider != "gemini":
+        raise SystemExit(f"[Error] Unsupported provider: {args.provider}")
+    packet_key = {"review": "review", "recheck": "recheck", "criteria": "criteria_proposal"}[args.stage]
+    packet_info = manifest.get("work_packets", {}).get(packet_key)
+    if not packet_info:
+        raise SystemExit(f"[Error] Missing packet for provider stage: {args.stage}")
+    packet = rdir / packet_info["path"]
+    result = call_gemini_api(packet.read_text(encoding="utf-8"), args.api_key, args.json, args.model)
+    if args.json:
+        json.loads(result)
+    out = rdir / "outputs" / f"provider_gemini_{args.stage}.{'json' if args.json else 'md'}"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(result, encoding="utf-8")
+    manifest.setdefault("external_provider_runs", []).append({"provider": "gemini", "stage": args.stage, "model": args.model, "output": path_record(out, rdir), "created_at": now_iso()})
+    write_manifest(rdir, manifest)
+    print(f"[Harness] Provider result recorded: {out}")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="AgentHub document review harness")
+    subparsers = parser.add_subparsers(dest="command")
+    subparsers.add_parser("init", help="Initialize agent-led harness structure")
+
+    prep_review = subparsers.add_parser("prepare-review", help="Prepare review packet; no external API call")
+    prep_review.add_argument("--run-id")
+    prep_review.add_argument("--review-id", help="Legacy alias for --run-id")
+    prep_review.add_argument("--file")
+
+    review = subparsers.add_parser("review", help="Alias for prepare-review; no external API call")
+    review.add_argument("--run-id")
+    review.add_argument("--review-id", help="Legacy alias for --run-id")
+    review.add_argument("--file")
+
+    record_review = subparsers.add_parser("record-review", help="Record agent-produced review outputs")
+    record_review.add_argument("--run-id")
+    record_review.add_argument("--review-id", help="Legacy alias for --run-id")
+    record_review.add_argument("--review-json", required=True)
+    record_review.add_argument("--review-md", required=True)
+    record_review.add_argument("--fix-plan-md", required=True)
+
+    prep_fix = subparsers.add_parser("prepare-fix", help="Prepare fix packet for agent auto-fix/proposals")
+    prep_fix.add_argument("--run-id")
+    prep_fix.add_argument("--review-id", help="Legacy alias for --run-id")
+
+    record_fix = subparsers.add_parser("record-fix", help="Record agent-produced fix log")
+    record_fix.add_argument("--run-id")
+    record_fix.add_argument("--review-id", help="Legacy alias for --run-id")
+    record_fix.add_argument("--fix-log-json", required=True)
+    record_fix.add_argument("--fix-log-md", required=True)
+
+    approve_change = subparsers.add_parser("approve-change", help="Approve a high-impact change group")
+    approve_change.add_argument("--run-id")
+    approve_change.add_argument("--review-id", help="Legacy alias for --run-id")
+    approve_change.add_argument("--change-group-id", required=True)
+    approve_change.add_argument("--text")
+
+    prep_approved_fix = subparsers.add_parser("prepare-approved-fix", help="Prepare fix packet for approved change groups only")
+    prep_approved_fix.add_argument("--run-id")
+    prep_approved_fix.add_argument("--review-id", help="Legacy alias for --run-id")
+    prep_approved_fix.set_defaults(approved_only=True)
+
+    prep_recheck = subparsers.add_parser("prepare-recheck", help="Prepare recheck packet; no external API call")
+    prep_recheck.add_argument("--run-id")
+    prep_recheck.add_argument("--review-id", help="Legacy alias for --run-id")
+
+    recheck = subparsers.add_parser("recheck", help="Alias for prepare-recheck; no external API call")
+    recheck.add_argument("--run-id")
+    recheck.add_argument("--review-id", help="Legacy alias for --run-id")
+
+    record_recheck = subparsers.add_parser("record-recheck", help="Record agent-produced recheck outputs")
+    record_recheck.add_argument("--run-id")
+    record_recheck.add_argument("--review-id", help="Legacy alias for --run-id")
+    record_recheck.add_argument("--recheck-json", required=True)
+    record_recheck.add_argument("--recheck-md", required=True)
+
+    feedback = subparsers.add_parser("feedback", help="Record human feedback")
+    feedback.add_argument("--run-id")
+    feedback.add_argument("--review-id", help="Legacy alias for --run-id")
+    feedback.add_argument("--issue-id", required=True)
+    feedback.add_argument("--text", required=True)
+
+    decide = subparsers.add_parser("decide", help="Record final human decision")
+    decide.add_argument("--run-id")
+    decide.add_argument("--review-id", help="Legacy alias for --run-id")
+    decide.add_argument("--issue-id")
+    decide.add_argument("--change-group-id")
+    decide.add_argument("--decision", required=True, choices=["resolved", "false_positive", "criteria_approved", "prompt_approved", "rule_approved", "change_group_approved", "rejected"])
+    decide.add_argument("--text")
+
+    prop = subparsers.add_parser("prepare-criteria-proposal", help="Prepare criteria proposal packet")
+    prop.add_argument("--run-id")
+    prop.add_argument("--review-id", help="Legacy alias for --run-id")
+
+    prop_alias = subparsers.add_parser("propose-criteria", help="Alias for prepare-criteria-proposal")
+    prop_alias.add_argument("--run-id")
+    prop_alias.add_argument("--review-id", help="Legacy alias for --run-id")
+
+    record_prop = subparsers.add_parser("record-criteria-proposal", help="Record agent-produced criteria proposal")
+    record_prop.add_argument("--run-id")
+    record_prop.add_argument("--review-id", help="Legacy alias for --run-id")
+    record_prop.add_argument("--proposal-md", required=True)
+
+    apply = subparsers.add_parser("apply-criteria", help="Apply approved criteria proposal")
+    apply.add_argument("--run-id")
+    apply.add_argument("--review-id", help="Legacy alias for --run-id")
+
+    provider = subparsers.add_parser("run-provider", help="Optional external provider run")
+    provider.add_argument("--run-id")
+    provider.add_argument("--review-id", help="Legacy alias for --run-id")
+    provider.add_argument("--provider", required=True, choices=["gemini"])
+    provider.add_argument("--stage", required=True, choices=["review", "recheck", "criteria"])
+    provider.add_argument("--api-key")
+    provider.add_argument("--model", default="gemini-1.5-flash")
+    provider.add_argument("--json", action="store_true")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "init":
+        cmd_init(args)
+    elif args.command in ["prepare-review", "review"]:
+        cmd_prepare_review(args)
+    elif args.command == "record-review":
+        cmd_record_review(args)
+    elif args.command == "prepare-fix":
+        args.approved_only = False
+        cmd_prepare_fix(args)
+    elif args.command == "record-fix":
+        cmd_record_fix(args)
+    elif args.command == "approve-change":
+        cmd_approve_change(args)
+    elif args.command == "prepare-approved-fix":
+        cmd_prepare_fix(args)
+    elif args.command in ["prepare-recheck", "recheck"]:
+        cmd_prepare_recheck(args)
+    elif args.command == "record-recheck":
+        cmd_record_recheck(args)
+    elif args.command == "feedback":
+        cmd_feedback(args)
+    elif args.command == "decide":
+        cmd_decide(args)
+    elif args.command in ["prepare-criteria-proposal", "propose-criteria"]:
+        cmd_prepare_criteria(args)
+    elif args.command == "record-criteria-proposal":
+        cmd_record_criteria(args)
+    elif args.command == "apply-criteria":
+        cmd_apply_criteria(args)
+    elif args.command == "run-provider":
+        cmd_run_provider(args)
+    else:
+        parser.print_help()

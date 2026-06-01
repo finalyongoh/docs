@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harness Recheck Result",
+  "type": "object",
+  "required": [
+    "recheck_results"
+  ],
+  "properties": {
+    "recheck_results": {
+      "type": "array"
+    }
+  }
+}
