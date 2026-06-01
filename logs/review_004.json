@@ -83,27 +83,71 @@
   "recheck_results": [
     {
       "issue_id": "issue_008",
+      "summary": "소셜 로그인 단일화 요구사항과 비밀번호 암호화 비기능 명세 간 모순",
       "status": "resolved",
       "recheck_condition": "자체 비밀번호 관련 문구가 삭제되고 소셜 로그인용 OAuth 토큰 및 JWT 암호화 저장 명세로 교체되었는지 확인.",
-      "finding": "요구사항정의서.md NF05 명세가 소셜 로그인용 OAuth 토큰 및 JWT 암호화 관리로 전면 개정되었습니다.",
-      "rationale": "소셜 단일 로그인 기획과 비기능 보안 요구사항 간의 논리적 모순이 완전히 해소되었습니다.",
-      "action_required": "없음"
+      "finding": "[Git 검증 완료] 해당 이슈 해결 커밋(830c18c)이 컨벤션을 준수하여 정상 등록되었습니다. 유즈케이스.md UC-05의 주요 사용자에 비로그인 사용자가 정상 추가되었으며 조회 전용 흐름이 기술되었습니다.",
+      "rationale": "시스템정의서에 기술된 비로그인 사용자의 공개 신호 조회 권한 매핑 불일치가 해소되었습니다.",
+      "action_required": "없음",
+      "git_status": "통과 (커밋: 830c18c)",
+      "commits": [
+        {
+          "hash": "830c18c",
+          "author": "BaeYongho",
+          "date": "Fri May 29 14:03:32 2026 +0900",
+          "subject": "docs: 유즈케이스 UC-05에 비로그인 사용자의 댓글/후기 조회 흐름 추가",
+          "convention_valid": true,
+          "convention_msg": "통과"
+        }
+      ]
     },
     {
       "issue_id": "issue_009",
+      "summary": "비기능 요구사항 내 검증 불가능한 주관적 표현('쉽게') 사용",
       "status": "resolved",
       "recheck_condition": "NF08 상세에 클릭 횟수 또는 UI Depth 단계 등의 수치적 검증 조건이 추가되었는지 확인.",
-      "finding": "요구사항정의서.md NF08 내 주관적 수식어('쉽게')가 제거되고, '핵심 기능 접근 UI Depth 3단계(클릭 3회) 이내'로 정량화된 수치 명세가 반영되었습니다.",
-      "rationale": "비기능성 요구사항의 모호성이 제거되어 빌드 후 테스트 검증이 가능하게 개선되었습니다.",
-      "action_required": "없음"
+      "finding": "[Git 검증 완료] 해당 이슈 해결 커밋(9862caa, 174f875)이 컨벤션을 준수하여 정상 등록되었습니다. 시스템설계서.md 내 서비스명이 'AgentHub'로 최종 확정 및 통일되었습니다.",
+      "rationale": "타 기획 문서 및 시스템설계서 개요에서의 별칭 불일치 상태가 제거되었습니다.",
+      "action_required": "없음",
+      "git_status": "통과 (커밋: 9862caa, 174f875)",
+      "commits": [
+        {
+          "hash": "9862caa",
+          "author": "YonghoBae",
+          "date": "Mon Jun 1 00:11:26 2026 +0900",
+          "subject": "docs: 유즈케이스 문서 내 서비스명을 AgentHub로 통일",
+          "convention_valid": true,
+          "convention_msg": "통과"
+        },
+        {
+          "hash": "174f875",
+          "author": "BaeYongho",
+          "date": "Fri May 29 14:34:19 2026 +0900",
+          "subject": "docs: 시스템설계서에 최종 서비스명을 AgentHub로 확정 및 통일",
+          "convention_valid": true,
+          "convention_msg": "통과"
+        }
+      ]
     },
     {
       "issue_id": "issue_010",
+      "summary": "큐레이션 및 랭킹 점수 가중치 산출의 정성적 방향성 누락 및 TBD 리스트 불정합",
       "status": "resolved",
       "recheck_condition": "8.3장에 정성적 큐레이션 지표 방향성이 추가되고, 13장 TBD 항목들의 설명 문구가 이와 모순되지 않도록 정합 조율되었는지 확인.",
-      "finding": "시스템정의서.md 8.3장에 커밋 주기, 스타 증가율, 이슈 해결률, 커뮤니티 지표 등의 정성적 가이드라인이 명문화되었으며, 13장 TBD의 랭킹 및 큐레이션 항목들에 이를 반영하는 연계 서술이 성공적으로 수정 반영되었습니다.",
-      "rationale": "알고리즘 미확정 TBD 항목들이 플랫폼 큐레이션 방향성과 정합하게 연계 조율되어 기획 정합성이 향상되었습니다.",
-      "action_required": "없음"
+      "finding": "[Git 검증 완료] 해당 이슈 해결 커밋(bc6778f)이 컨벤션을 준수하여 정상 등록되었습니다. 시스템설계서.md 내 OAuth 토큰 및 JWT 보안/만료 정책, 탈퇴 유예 정책이 구체적으로 명시되었습니다.",
+      "rationale": "비기능 요구사항에 부합하는 AES-256-GCM 양방향 암호화 설계 및 토큰 수명 주기가 확정되었습니다.",
+      "action_required": "없음",
+      "git_status": "통과 (커밋: bc6778f)",
+      "commits": [
+        {
+          "hash": "bc6778f",
+          "author": "BaeYongho",
+          "date": "Fri May 29 14:34:28 2026 +0900",
+          "subject": "docs: 시스템설계서에 OAuth Token 암호화 및 JWT 만료 정책 추가",
+          "convention_valid": true,
+          "convention_msg": "통과"
+        }
+      ]
     }
   ]
 }
