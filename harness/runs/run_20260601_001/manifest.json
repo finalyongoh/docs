@@ -1,0 +1,119 @@
+{
+  "run_id": "run_20260601_001",
+  "run_type": "review",
+  "status": "rechecked",
+  "created_at": "2026-06-01T10:47:07+09:00",
+  "runner_version": "0.3.0",
+  "reviewer": {
+    "type": "agent",
+    "name": "codex",
+    "external_provider": null
+  },
+  "criteria": {
+    "version": "0.9",
+    "path": "harness/policies/criteria_v0.9.yaml",
+    "sha256": "bb9a1df703cbb8fe45b3c5587ec6236a76366984aa928c568dd7ebdf5f9813fd"
+  },
+  "prompts": {
+    "reviewer": {
+      "version": "1",
+      "path": "harness/prompts/reviewer_v1.md",
+      "sha256": "2a846954ed055cf830c8d7775149a0913c6689ec0fda2040929a7b2557c36d76"
+    },
+    "fix_suggester": {
+      "version": "1",
+      "path": "harness/prompts/fix_suggester_v1.md",
+      "sha256": "eba01757edbb1f3a9aca573359e7e4b41d6c08cc5fababe6a2b6cb26e86b3424"
+    },
+    "rechecker": {
+      "version": "1",
+      "path": "harness/prompts/rechecker_v1.md",
+      "sha256": "c2b1b5cf5ba48db88ef202c1ad55ea3ed67cb3d472290469a62ed1a015e29061"
+    }
+  },
+  "work_packets": {
+    "review": {
+      "path": "work/review_packet.md",
+      "sha256": "d4490826885038eee6c64c4bfead1ba7ed823e00897db659d4d449b88dfe8e62"
+    },
+    "recheck": {
+      "path": "work/recheck_packet.md",
+      "sha256": "8329904d993accf7a03c9092116e556e58c7724a025d63688baa45b8492d9b4a"
+    }
+  },
+  "inputs": [
+    {
+      "name": "시스템정의서.md",
+      "source_path": "artifacts/current/시스템정의서.md",
+      "snapshot_path": "inputs/시스템정의서.md",
+      "sha256": "d917d33b4ff56667a43823aef6d3a54deecb97d64418fc5beff3ed1ca04b35a4"
+    },
+    {
+      "name": "요구사항정의서.md",
+      "source_path": "artifacts/current/요구사항정의서.md",
+      "snapshot_path": "inputs/요구사항정의서.md",
+      "sha256": "12133ba5e41fdfc9948993f5e126b5afb9c65ab63acc71e5ec2eaecde70ba9f3"
+    },
+    {
+      "name": "유즈케이스.md",
+      "source_path": "artifacts/current/유즈케이스.md",
+      "snapshot_path": "inputs/유즈케이스.md",
+      "sha256": "804fb558ce895268d043ae4a9a1dd2248f8a9b815fde4a4a08d3cbd92125e5a1"
+    },
+    {
+      "name": "시스템설계서.md",
+      "source_path": "artifacts/current/시스템설계서.md",
+      "snapshot_path": "inputs/시스템설계서.md",
+      "sha256": "f44ecc2fbb2a0372dd557ffa4b59b07864799cfc99c6cada0aa1046a8d4ca409"
+    }
+  ],
+  "outputs": {
+    "review_result_json": {
+      "path": "outputs/review_result.json",
+      "sha256": "7678b3996cc389d2eb7758e54fe1cba2145c9fd3e9f559104a365f49e8174061"
+    },
+    "review_result": {
+      "path": "outputs/review_result.md",
+      "sha256": "17e65fa464cdcb1ba5ae8426c3597d710cd015a9baf38342ddc68e6b0e70b6f2"
+    },
+    "fix_plan": {
+      "path": "outputs/fix_plan.md",
+      "sha256": "877170286eb8394e7bb953fb62f85abac01edf6a5f46f2b84e57a43c80b89bc4"
+    },
+    "recheck_result_json": {
+      "path": "outputs/recheck_result.json",
+      "sha256": "e73cef035bfda58ea630ef490ec40dcb6af309adc48e8bbf0d6f0cadaf68ac43"
+    },
+    "recheck_result": {
+      "path": "outputs/recheck_result.md",
+      "sha256": "cc25c815aa53d437b92f8e309cbeb66f8e90f1b0d32dbc57d38fa1a0c989dfb8"
+    }
+  },
+  "human_decision": "human_decision.json",
+  "recheck_inputs": [
+    {
+      "name": "시스템정의서.md",
+      "source_path": "artifacts/current/시스템정의서.md",
+      "snapshot_path": "work/recheck_inputs/시스템정의서.md",
+      "sha256": "d917d33b4ff56667a43823aef6d3a54deecb97d64418fc5beff3ed1ca04b35a4"
+    },
+    {
+      "name": "요구사항정의서.md",
+      "source_path": "artifacts/current/요구사항정의서.md",
+      "snapshot_path": "work/recheck_inputs/요구사항정의서.md",
+      "sha256": "12133ba5e41fdfc9948993f5e126b5afb9c65ab63acc71e5ec2eaecde70ba9f3"
+    },
+    {
+      "name": "유즈케이스.md",
+      "source_path": "artifacts/current/유즈케이스.md",
+      "snapshot_path": "work/recheck_inputs/유즈케이스.md",
+      "sha256": "804fb558ce895268d043ae4a9a1dd2248f8a9b815fde4a4a08d3cbd92125e5a1"
+    },
+    {
+      "name": "시스템설계서.md",
+      "source_path": "artifacts/current/시스템설계서.md",
+      "snapshot_path": "work/recheck_inputs/시스템설계서.md",
+      "sha256": "f44ecc2fbb2a0372dd557ffa4b59b07864799cfc99c6cada0aa1046a8d4ca409"
+    }
+  ]
+}

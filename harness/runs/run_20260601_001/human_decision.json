@@ -1,0 +1,13 @@
+{
+  "run_id": "run_20260601_001",
+  "created_at": "2026-06-01T11:31:35+09:00",
+  "feedbacks": [],
+  "final_decisions": [
+    {
+      "timestamp": "2026-06-01T11:31:35+09:00",
+      "decision": "resolved",
+      "source": "human",
+      "text": "사용자 승인으로 일괄 해결 완료 처리"
+    }
+  ]
+}
