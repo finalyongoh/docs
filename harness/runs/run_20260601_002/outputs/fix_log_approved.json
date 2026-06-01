@@ -1,0 +1,32 @@
+{
+  "fixes": [
+    {
+      "change_group_id": "group_mvp_scope_priority_alignment",
+      "suggestion_ids": [
+        "fix_006"
+      ],
+      "change_risk": "approval_required",
+      "status": "approved_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/요구사항정의서.md",
+          "before_sha256": "12133ba5e41fdfc9948993f5e126b5afb9c65ab63acc71e5ec2eaecde70ba9f3",
+          "after_sha256": "6ca87fa616b872d7d11a50aef9a0c04109ae90464b207cd1c95165c12c3519a5"
+        },
+        {
+          "path": "artifacts/current/유즈케이스.md",
+          "before_sha256": "5e5f8cf49b93d0a47f82148ae6f1a13b4d9333abfac942028c1c3bd57ec9ee32",
+          "after_sha256": "c9e69830c92bed5828b93749fed943eb5589cae84fe430eea06c3ea1388e3e09"
+        },
+        {
+          "path": "artifacts/current/시스템설계서.md",
+          "before_sha256": "4708a7557f3af73eb172bc28843d969a87903eac38e900001143f35f1c10e5a4",
+          "after_sha256": "ea10ba2d3ef2a44a1144d3b70ff44e498e3813de4a8d968a86b7caebebc55209"
+        }
+      ],
+      "rationale": "F06 Repository 비교 기능을 MVP 포함으로 두되, 기획에 맞춰 동시에 비교 가능한 레포지토리 수를 최대 3개에서 2개로 줄이고 우선순위는 원래 기획 의도대로 낮음(Low)으로 확정 및 동기화하였습니다.",
+      "approval_summary": "비교 대상을 2개로 줄이고 우선순위 '낮음' 상태를 고정하여, 요구사항정의서, 유즈케이스, 시스템설계서 간 일관성 있는 비교 개수 제한 조정을 마쳤습니다.",
+      "questions": []
+    }
+  ]
+}
