@@ -1,36 +1,64 @@
-# 프로젝트 산출물 리뷰 하네스 작업 가이드 (AGENTS.md)
+# AgentHub 문서 리뷰 하네스 작업 가이드
 
-이 파일은 이 프로젝트 디렉터리(`C:\Users\wolyong\Documents\Obsidian\02 - Projects\AgentHub\docs`) 내부에서 에이전트(Antigravity)가 작업을 수행할 때 지켜야 할 **로컬 실행 규칙**을 정의합니다. 상위 Obsidian Vault의 전역 `AGENTS.md` 규칙보다 이 파일의 규칙이 최우선으로 적용됩니다.
+이 디렉터리는 AgentHub 산출물 문서를 반복 리뷰하고, 리뷰 결과와 사람의 판단을 추적하기 위한 **agent-led 문서 리뷰 하네스**입니다.
 
----
+## 1. 핵심 원칙
 
-## 1. 디렉터리 목적 및 도메인 범위
-본 디렉터리는 **프로젝트 산출물 리뷰 하네스 시스템**을 개발하고, 산출물 문서(`시스템정의서.md`, `요구사항정의서.md`, `유즈케이스.md`)의 일관성 및 정합성을 검증하기 위한 환경입니다. 
-따라서 일반적인 Obsidian Vault 관리 규칙(노트 분류, MOC 갱신 등)을 적용하지 않고, **하네스 실행 라이프사이클 및 문서 리뷰 프로세스**를 최우선으로 수행합니다.
+- 하네스는 리뷰어가 아닙니다. 하네스는 run 장부, packet 생성기, 결과 기록기입니다.
+- 리뷰 판단은 현재 에이전트가 `work/*_packet.md`를 읽고 수행합니다.
+- 기본 흐름은 외부 API를 호출하지 않습니다.
+- Gemini 같은 외부 provider는 `run-provider` 명령으로 명시 실행할 때만 사용합니다.
+- 현재 작업 문서는 `artifacts/current/` 아래 4종 문서를 기준으로 합니다. root 문서는 새 workflow에서 수정하지 않습니다.
+- 새 실행 결과는 `harness/runs/{run_id}/`에 불변 기록으로 남깁니다.
+- 최종 resolved 확정, 오탐 확정, criteria/prompt/rule 변경 승인은 사람이 합니다.
 
----
+## 2. 기본 워크플로우
 
-## 2. 핵심 실행 스킬 및 지침
-에이전트는 이 디렉터리 내에서 사용자가 리뷰, 피드백, 기준 개선, 재검토를 요청할 때 [[skills/docs_review.md]] 스킬을 무조건 로딩하고 준수해야 합니다.
+1. 리뷰 packet 생성: `python3 harness.py prepare-review --run-id run_YYYYMMDD_NNN`
+2. 에이전트가 `work/review_packet.md`를 읽고 내부 리뷰 수행
+3. 리뷰 결과 기록: `python3 harness.py record-review --run-id run_YYYYMMDD_NNN --review-json PATH --review-md PATH --fix-plan-md PATH`
+4. fix packet 생성: `python3 harness.py prepare-fix --run-id run_YYYYMMDD_NNN`
+5. 에이전트가 `auto_fix`만 `artifacts/current/*.md`에 적용하고, 나머지는 승인/질문으로 기록
+6. fix 기록: `python3 harness.py record-fix --run-id run_YYYYMMDD_NNN --fix-log-json PATH --fix-log-md PATH`
+7. 사람이 필요한 change group 승인: `python3 harness.py approve-change --run-id run_YYYYMMDD_NNN --change-group-id GROUP_ID --text "승인 사유"`
+8. 승인 변경 packet 생성/적용/기록: `prepare-approved-fix` 후 `record-fix`
+9. 재검토 packet 생성: `python3 harness.py prepare-recheck --run-id run_YYYYMMDD_NNN`
+10. 에이전트 recheck 수행 후 `record-recheck`
+11. 사람 피드백/결정 기록: `feedback`, `decide`
+12. 기준 개선 packet/기록/승인/적용
 
-### 2.1 주요 트리거 명령어 대응
-- **리뷰 실행 요청** ("리뷰 실행해줘", "하네스 리뷰 진행해줘"):
-  - `python harness.py review` 명령 실행 (또는 `--review-id review_00X` 인자 추가)
-- **피드백 반영 요청** ("하네스 이슈 [ID]에 피드백 반영해줘: [자연어]"):
-  - `python harness.py feedback --review-id review_00X --issue-id [ID] --text "[자연어]"` 명령 실행
-- **평가 기준 개선안 제안 요청** ("평가 기준 개선안 제안해줘"):
-  - `python harness.py propose-criteria --review-id review_00X` 명령 실행
-- **기준 변경 승인 요청** ("기준 변경안 승인해줘"):
-  - `python harness.py apply-criteria --review-id review_00X` 명령 실행
-- **재검토 실행 요청** ("재검토 실행해줘", "하네스 시스템 재검토 진행해줘"):
-  - `python harness.py recheck --review-id review_00X` 명령 실행
+`review`는 `prepare-review` alias입니다. `recheck`는 `prepare-recheck` alias입니다. 둘 다 API를 호출하지 않습니다.
 
----
+## 3. 변경 위험도
 
-## 3. 핵심 규칙 (Important Constraints)
-- **도구 실행 우선**: 사용자의 리뷰 관련 자연어 요청은 단순히 텍스트를 고치는 것에 그치지 않고, 반드시 `harness.py` 파이썬 CLI 명령을 통하거나 스크립트 라이프사이클을 준수하여 시스템 로그 및 아웃풋 파일들이 동기화되도록 처리해야 합니다.
-- **환경 제약 대응(Python 미설치 시)**: 만약 실행 환경에서 Python CLI 명령 실행이 불가능한 경우, 에이전트는 기획 문서를 파일 수정 도구로 직접 변경하고 관련 로그(`logs/`) 및 결과 리포트 마크다운(`outputs/`)을 수동으로 생성 및 일치시키는 우회 방식을 수행해야 합니다.
-- **사실 기반 평가**: 산출물 평가 시 기획자의 의도를 임의로 상상하여 채우거나 판단하지 마십시오. 불확실한 요구사항은 '확인 질문'으로 분류하여 피드백을 유도합니다.
-- **점수화 금지**: 산출물 리뷰 결과를 정량적인 점수로 환산하여 사용자에게 보여주지 마십시오.
-- **마크다운 링크 필수**: 생성하는 모든 마크다운 보고서(결과서, 계획서 등)에서는 산출물 파일 주소를 사용자가 즉시 열어볼 수 있도록 Github 스타일의 마크다운 링크([요구사항정의서.md](file:///C:/Users/wolyong/Documents/Obsidian/02%20-%20Projects/AgentHub/docs/%EC%9A%94%EA%B5%AC%EC%82%AC%ED%95%AD%EC%A0%95%EC%9D%98%EC%84%9C.md)) 형태로 변환하여 기록해야 합니다. 모든 절대 경로 링크는 실행 환경의 운영체제(윈도우는 `file:///C:/...`, 리눅스는 `file:///mnt/c/...` 등)에 맞게 올바르게 작동하도록 적용합니다.
-- **API Key 관리**: Gemini API 연동이 필요한 명령을 수행할 때 `GEMINI_API_KEY` 환경변수가 유효한지 확인하고, 없을 경우 사용자에게 요청하거나 오프라인 테스트용 bootstrap 로직이 정상 동작하도록 해야 합니다.
+- `auto_fix`: 문서 내부 근거가 명확한 정합성, 용어 통일, trace, 표현 명확화. 에이전트가 자동 수정합니다.
+- `approval_required`: 제품 범위, 설계 방향, DB/API/Auth/Security, MVP, 개발 작업량에 영향. 에이전트는 proposal만 작성합니다.
+- `question_required`: 문서만으로 어느 쪽이 맞는지 결정 불가. 에이전트는 질문만 기록합니다.
+
+## 4. 기준 개선
+
+- packet 생성: `python3 harness.py prepare-criteria-proposal --run-id run_YYYYMMDD_NNN`
+- 에이전트가 proposal 작성
+- proposal 기록: `python3 harness.py record-criteria-proposal --run-id run_YYYYMMDD_NNN --proposal-md PATH`
+- 승인 기록: `python3 harness.py decide --run-id run_YYYYMMDD_NNN --decision criteria_approved --text "승인 사유"`
+- 적용: `python3 harness.py apply-criteria --run-id run_YYYYMMDD_NNN`
+
+## 5. 기록 구조
+
+```text
+harness/runs/{run_id}/
+  inputs/
+  work/review_packet.md
+  work/fix_packet.md
+  work/approved_fix_packet_01.md
+  work/recheck_packet.md
+  work/criteria_proposal_packet.md
+  outputs/review_result.json
+  outputs/fix_log_01.json
+  outputs/recheck_result.json
+  proposals/
+  manifest.json
+  human_decision.json
+```
+
+`manifest.json`에는 입력 hash, criteria hash, prompt hash, packet hash, output hash, fix 기록, runner version, reviewer type을 기록합니다.

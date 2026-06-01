@@ -1,85 +1,62 @@
-# 스킬: 프로젝트 산출물 리뷰 하네스 실행 (docs_review)
+# 스킬: Agent-led 문서 리뷰 하네스 실행
 
-이 파일은 에이전트(Antigravity)가 사용자 산출물을 검토하고 하네스 시스템의 라이프사이클을 수행하기 위한 **에이전트 전용 실행 스킬 지침**입니다. 에이전트는 사용자가 하네스 관련 명령을 내렸을 때 이 스킬을 로딩하여 아래의 가이드라인에 따라 작업을 수행합니다.
+하네스는 리뷰를 직접 판단하지 않습니다. 하네스는 packet을 만들고, 에이전트가 내부에서 리뷰/수정/recheck한 결과를 기록합니다.
 
----
+## 1. 리뷰
 
-## 1. 개요 및 트리거
+```bash
+python3 harness.py prepare-review --run-id run_YYYYMMDD_NNN
+```
 
-사용자가 다음과 같은 요청을 할 때 이 스킬의 지침을 실행합니다:
-1. **리뷰 실행**: "하네스 시스템으로 산출물 리뷰해줘" 또는 "리뷰 실행해줘"
-2. **피드백 반영**: "하네스 이슈 [ID]에 피드백 반영해줘: [자연어 피드백]"
-3. **기준 개선안 생성**: "피드백 반영해서 평가 기준 개선안 제안해줘"
-4. **기준 변경 승인**: "기준 변경안 승인해줘"
-5. **재검토 실행**: "하네스 시스템으로 재검토(Recheck) 진행해줘"
+에이전트는 `work/review_packet.md`를 읽고 `review_result.md`, `review_result.json`, `fix_plan.md`를 작성합니다. suggestion에는 `change_risk`, `change_group_id`, `risk_reason`, `affected_areas`, `requires_human_approval`를 반드시 포함합니다.
 
----
+```bash
+python3 harness.py record-review --run-id run_YYYYMMDD_NNN --review-json PATH --review-md PATH --fix-plan-md PATH
+```
 
-## 2. 세부 실행 절차 (Execution Steps)
+## 2. Fix
 
-### 2.1 [리뷰 실행] 단계
-사용자가 리뷰를 요청하면 에이전트는 다음 단계를 수행합니다:
-1. **기준 로딩**: `criteria/` 디렉터리에서 가장 높은 버전의 기준 파일(현재 최신: `criteria_v0.7.yaml`)을 찾아 읽습니다.
-2. **템플릿 로딩**: `templates/review_result_template.md` 및 `templates/fix_plan_template.md`를 읽어 출력 구조를 파악합니다.
-3. **산출물 로딩**: 
-   - 통합 리뷰 시: 작업 디렉터리의 산출물 3종(`시스템정의서.md`, `요구사항정의서.md`, `유즈케이스.md`)을 모두 로딩합니다.
-   - 단독 리뷰 시 (`--file` 인자 지정 시): 지정된 파일만 단독으로 로딩하며, 기준 YAML의 `document_specific_rules` 중 해당 파일의 규칙을 1:1로 적용합니다.
-4. **리뷰 및 수정안 작성**:
-   - `prompts/reviewer.md` 지침에 따라 모순, 누락, 실행 불가능성을 짚어내고 이슈(Issue) 목록을 구조화합니다.
-   - `prompts/fix_suggester.md` 지침에 따라 이슈별로 최소 변경 단위의 수정 전/후 예시를 생성합니다.
-5. **산출물 백업**: 새로운 리뷰 ID(예: `review_002`)를 결정하고, 입력 산출물들을 `inputs/review_{ID}/` 폴더에 복사해 둡니다.
-6. **결과 작성**: 
-   - `outputs/review_{ID}/review_result.md` 및 `outputs/review_{ID}/fix_plan.md` 파일을 템플릿 양식에 맞추어 마크다운으로 생성합니다.
-   - `logs/review_{ID}.json`에 구조화된 이슈 목록과 수정 제안 목록을 JSON 형태로 기록하여 하네스 로그를 갱신합니다.
+```bash
+python3 harness.py prepare-fix --run-id run_YYYYMMDD_NNN
+```
 
-### 2.2 [피드백 반영] 단계
-사용자가 특정 이슈에 대해 자연어 피드백을 전달하면 다음 단계를 수행합니다:
-1. 해당 리뷰의 로그 파일(`logs/review_{ID}.json`)을 읽습니다.
-2. 사용자가 지목한 이슈 ID를 찾고, 사용자의 피드백 내용을 로그에 추가합니다.
-3. 피드백 자연어를 분석하여 다음 태그 중 하나를 내부적으로 부여합니다:
-   - `not_an_issue` (사용자가 문제를 오탐으로 판정함, 사용자 표시: '문제 아님')
-   - `missed_issue` (에이전트가 탐지하지 못해 추가된 문제, 사용자 표시: '놓친 문제')
-   - `severity_adjustment` (심각도를 올리거나 내리도록 요청함, 사용자 표시: '중요도 조정')
-   - `criteria_change_needed` (평가 기준에 규칙을 추가하길 원함, 사용자 표시: '기준 변경 필요')
-   - `fix_improvement_needed` (수정 가이드라인의 수정을 요청함, 사용자 표시: '수정안 개선 필요')
-4. 수정된 JSON 데이터를 `logs/review_{ID}.json`에 저장하고, 누적 피드백 파일인 `logs/feedback_log.json`에도 해당 피드백을 추가 기록합니다.
+에이전트는 `work/fix_packet.md`를 읽고 `auto_fix`만 `artifacts/current/*.md`에 적용합니다. `approval_required`는 proposal로, `question_required`는 질문으로 남깁니다. root 문서, criteria, prompt, harness rule은 수정하지 않습니다.
 
-### 2.3 [기준 개선안 제안] 단계
-사용자가 기준 개선안 작성을 요청하면 다음 단계를 수행합니다:
-1. `logs/feedback_log.json` 및 최근 리뷰 로그의 피드백을 분석합니다.
-2. `prompts/criteria_improver.md` 지침에 따라 기준 변경의 근거를 식별합니다.
-3. 새 정책 파일인 `criteria_v{NEW_VERSION}.yaml`에 추가할 신규 규칙 항목을 설계합니다. (예: v0.1 -> v0.2)
-4. `outputs/review_{ID}/criteria_change_proposal.md` 파일에 변경 사유와 변경 예정인 YAML 파일 내용을 작성하여 제안합니다.
+```bash
+python3 harness.py record-fix --run-id run_YYYYMMDD_NNN --fix-log-json PATH --fix-log-md PATH
+```
 
-### 2.4 [기준 변경 승인] 단계
-사용자가 제안된 변경안을 승인하면 다음 단계를 수행합니다:
-1. `outputs/review_{ID}/criteria_change_proposal.md`에서 새 YAML 코드 블록을 추출합니다.
-2. 새 기준 버전 파일(예: `criteria/criteria_v0.2.yaml`)을 새로 생성합니다.
-3. `criteria/criteria_changelog.md` 맨 아래에 버전 업그레이드 상세 내역과 일시, 승인된 변경 사유를 한글로 추가 기입합니다.
+승인 필요 변경은 사람이 change group 단위로 승인합니다.
 
-### 2.5 [재검토 실행] 단계
-사용자가 수정된 산출물의 재검토를 요청하면 다음 단계를 수행합니다:
-1. 대상 리뷰 로그(`logs/review_{ID}.json`)를 읽어 기존 이슈들의 `recheck_condition`을 로딩합니다.
-2. 작업 디렉터리에 현재 존재하거나 업데이트된 최신 산출물들을 읽어 들입니다.
-3. `prompts/rechecker.md` 지침에 따라 각 이슈의 조건이 최신 산출물에서 충족되었는지 대조 평가합니다.
-4. 각 이슈의 상태를 `해결됨 | 부분 해결 | 미해결 | 새 이슈 발생 | 확인 필요` 중 하나로 판정합니다.
-5. `outputs/review_{ID}/recheck_result.md` 파일을 작성하고, 리뷰 로그 JSON 파일의 `recheck_results` 필드에 해당 검증 결과를 누적 저장합니다.
+```bash
+python3 harness.py approve-change --run-id run_YYYYMMDD_NNN --change-group-id GROUP_ID --text "승인 사유"
+python3 harness.py prepare-approved-fix --run-id run_YYYYMMDD_NNN
+python3 harness.py record-fix --run-id run_YYYYMMDD_NNN --fix-log-json PATH --fix-log-md PATH
+```
 
----
+## 3. 재검토
 
-## 3. 에이전트 준수 사항 (Important Rules for Agent)
+```bash
+python3 harness.py prepare-recheck --run-id run_YYYYMMDD_NNN
+```
 
-- **사실 기반 평가**: 에이전트는 기획자의 의도를 임의로 상상하거나 추측하지 마십시오. 불확실한 요구사항은 `확인 질문`으로 분류하여 사용자 피드백을 유도해야 합니다.
-- **점수화 금지**: 문서 평가 결과를 억지로 정량적인 점수로 환산하지 마십시오.
-- **마크다운 링크 필수 사용**: 모든 생성 결과 보고서에서는 산출물의 상대/절대 주소 및 위치를 사용자가 바로 누를 수 있도록 실행 운영체제에 맞는 형식의 마크다운 절대 경로 링크(윈도우는 `file:///C:/...`, 리눅스/WSL은 `file:///mnt/c/...` 등)로 변환하여 기술하십시오.
+에이전트는 `work/recheck_packet.md`를 읽고 `recheck_result.md/json`을 작성합니다. 기록 시 `resolved`는 `resolved_candidate`로 정규화됩니다. 최종 resolved 확정은 사람이 합니다.
 
----
+```bash
+python3 harness.py record-recheck --run-id run_YYYYMMDD_NNN --recheck-json PATH --recheck-md PATH
+```
 
-## 4. 환경 제약 대응 (파이썬 미설치 환경)
+## 4. 사람 피드백과 결정
 
-만약 실행 환경에 Python이 설치되어 있지 않거나 `harness.py` 명령 실행 시 에러가 발생하는 경우, 에이전트는 아래와 같이 수동으로 작업을 수행하여 시스템 상태를 동기화해야 합니다.
+```bash
+python3 harness.py feedback --run-id run_YYYYMMDD_NNN --issue-id issue_XXX --text "피드백"
+python3 harness.py decide --run-id run_YYYYMMDD_NNN --issue-id issue_XXX --decision resolved
+```
 
-1. **리뷰/피드백/재검토 직접 편집**: `replace_file_content` 또는 `multi_replace_file_content` 도구를 통해 기획 문서들을 직접 수정합니다.
-2. **로그 수동 갱신**: `logs/review_00X.json` 및 `logs/feedback_log.json`에 구조화된 JSON 로그 포맷을 직접 수동으로 생성하거나 업데이트합니다.
-3. **결과 보고서 수동 생성**: `outputs/review_00X/review_result.md` 및 `recheck_result.md` 등의 파일을 수동으로 작성하여 템플릿 구조에 맞춰 저장합니다.
-4. **마크다운 링크 OS 대응**: 생성하는 결과 보고서 내의 파일 절대 경로는 실행 환경의 운영체제에 맞추어 유효하게 동작하도록 변환하여 적용합니다.
+## 5. 금지/주의
+
+- `review`/`recheck` alias는 prepare만 수행합니다. API 호출 없음.
+- 외부 API는 `run-provider`에서만 허용됩니다.
+- 새 workflow는 `artifacts/current`만 수정합니다.
+- 사람 승인 없이 criteria, prompt, agent rule을 교체하지 않습니다.
+- 설계/DB/API/Auth/Security/MVP/개발량 영향 변경은 자동 적용하지 않습니다.
