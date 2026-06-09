@@ -1,0 +1,129 @@
+{
+  "issues": [
+    {
+      "id": "issue_001",
+      "category": "문제",
+      "severity": "Minor",
+      "view": "정합성",
+      "location": "공통",
+      "summary": "산출물 전반에 걸친 저장소 용어(Repository/레포지토리/레포/repo) 혼용",
+      "reason": "요구사항정의서, 시스템정의서, 유즈케이스 등에서 동일 개념을 지칭하는 용어들이 기준 없이 혼용되어 사용되고 있어 공식 명세의 일관성을 해치고 구현자에게 혼동을 줌.",
+      "impact": "개발 시 명칭 불일치로 인한 오해나 UI 문구 및 API 파라미터 작명 시 비일관성이 발생할 우려가 있음.",
+      "recommendation": "공식 산출물의 한글 표기는 '레포지토리'로, 영문 표기는 'Repository'로 일괄 통일하고 축약형 '레포' 및 'repo' 사용을 금지함.",
+      "recheck_condition": "모든 산출물 4종에서 '레포' 및 'repo'(테이블명/API/URL 제외) 검색 시 발견되지 않고, 모두 '레포지토리' 또는 'Repository'로 변경되어 있을 것."
+    },
+    {
+      "id": "issue_002",
+      "category": "문제",
+      "severity": "Major",
+      "view": "정합성",
+      "location": "시스템설계서 > 데이터 설계 및 시스템정의서 > 범위",
+      "summary": "기획서의 16개 Agent 유형과 설계서의 6개 DB Enum 간 매핑 모호",
+      "reason": "시스템정의서에는 16개 이상의 에이전트 유형을 정의하였으나, 시스템설계서의 agent_type Enum은 6개만 정의되어 있어 두 분류 간의 변환 정책이 유실됨.",
+      "impact": "데이터 적재 시 분류 누락이 발생하거나 개발자가 에이전트 분류 규칙을 임의로 매핑하여 데이터 정합성이 깨질 위험이 있음.",
+      "recommendation": "두 분류 체계 간의 매핑 테이블 규칙을 시스템설계서에 명문화하여 추가함.",
+      "recheck_condition": "시스템설계서 또는 정의서에 16가지 기획 유형이 6가지 DB Enum으로 매핑되는 룰셋 표가 포함되어 있을 것."
+    },
+    {
+      "id": "issue_003",
+      "category": "문제",
+      "severity": "Minor",
+      "view": "명확성",
+      "location": "시스템정의서 > 7.1.1 & 8.3 & 5.3",
+      "summary": "시스템정의서 중복 오타, 조사 오류 및 경어체 비일관성",
+      "reason": "L202의 '구현 근거, 구현 근거' 중복 오타, L255/257의 '목록는' 조사 오류, L124/130의 경어체 혼용이 존재하여 가독성을 해침.",
+      "impact": "명세서의 신뢰성이 저하되고 읽기 흐름이 부자연스러움.",
+      "recommendation": "중복 단어 및 조사를 교정하고, 문체를 평서체(~다.)로 통일함.",
+      "recheck_condition": "해당 오타들이 수정되고 경어체 문장이 평서체로 전환되었을 것."
+    },
+    {
+      "id": "issue_004",
+      "category": "문제",
+      "severity": "Major",
+      "view": "실행 가능성",
+      "location": "시스템설계서 > 테이블 정의",
+      "summary": "테이블 정의 내 다수의 [확인 필요] 주석 방치 및 리포트 명칭 모호",
+      "reason": "암호화 방식, 수집 범위, AI 생성 프로세스 등이 [확인 필요]라는 모호한 주석 상태로 설계서에 남아 있어 구체적 개발이 불가능함.",
+      "impact": "개발자가 명세를 확정하지 못하고 지연되거나 임의로 개발하여 보안/성능 결함이 발생할 수 있음.",
+      "recommendation": "주요 확인 필요 사안을 구체적인 구현 기준으로 확정하여 설계서에 업데이트함.",
+      "recheck_condition": "시스템설계서의 테이블 정의 비고란에서 '[확인 필요]' 주석이 제거되고 실제 확정된 사양으로 대체될 것."
+    }
+  ],
+  "suggestions": [
+    {
+      "id": "fix_001",
+      "linked_issue_id": "issue_001",
+      "target_artifact": "공통",
+      "change_type": "명확화",
+      "proposed_change": "모든 마크다운 문서 내의 Repository 관련 용어를 '레포지토리'로 통일",
+      "example": "[수정 전]\n- F11: 관심 레포를 북마크할 수 있어야 한다.\n- F25: 사용자 repo 제보\n\n[수정 후]\n- F11: 관심 레포지토리를 북마크할 수 있어야 한다.\n- F25: 사용자 레포지토리 제보",
+      "rationale": "비격식 축약어(레포) 및 소문자(repo) 혼용을 일괄 정리하여 공식 문서로서의 격식과 일관성 유지",
+      "expected_effect": "개발자 및 기획자 간 소통 시 명칭 혼선 방지 및 UI 문구의 일관성 확보",
+      "recheck_condition": "문서 4종 전체에서 테이블명이나 URL 외의 '레포', 'repo' 텍스트가 삭제되고 '레포지토리'로 대체되었는지 확인",
+      "change_risk": "auto_fix",
+      "change_group_id": "group_terminology",
+      "risk_reason": "단순 명칭 통일이며 시스템 로직이나 아키텍처에 미치는 영향이 없음",
+      "affected_areas": [
+        "docs_only"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "fix_002",
+      "linked_issue_id": "issue_002",
+      "target_artifact": "시스템설계서 > 7.3 테이블 정의 및 7.1.1",
+      "change_type": "추가",
+      "proposed_change": "에이전트 상세 유형의 DB Enum 값(6종) 매핑 테이블 규칙 추가",
+      "example": "[수정 전]\n(매핑 규칙 없음)\n\n[수정 후]\n#### 7.1.3 에이전트 유형 매핑 정책\n기획상의 16가지 상세 에이전트 범위는 데이터베이스 `agent_type` 저장 시 다음과 같이 매핑된다.\n- **MCP**: MCP Server, MCP Client\n- **Skill**: Agent Skill, Claude Skill, `SKILL.md` 기반 프로젝트\n- **Eval**: Eval Harness, Agent Benchmark\n- **ToolUse**: Tool-use Framework\n- **Framework**: AI Agent, Agent Framework, Coding Agent, Browser Agent, Multi-Agent System\n- **Other**: Agent Observability / Tracing, Guardrail, Human-in-the-loop",
+      "rationale": "기획서와 DB 설계 간의 매핑 규칙 유실을 해결하여 데이터 신뢰성과 정합성 보장",
+      "expected_effect": "개발 시 에이전트 분류 저장 및 조회가 일관성 있게 구현됨",
+      "recheck_condition": "시스템설계서에 에이전트 유형 매핑 테이블이 신설되었는지 확인",
+      "change_risk": "approval_required",
+      "change_group_id": "group_agent_mapping",
+      "risk_reason": "데이터 모델 및 에이전트 분류 정책 결정 사항이므로 사람의 최종 승인이 필요함",
+      "affected_areas": [
+        "system_design",
+        "db"
+      ],
+      "requires_human_approval": true
+    },
+    {
+      "id": "fix_003",
+      "linked_issue_id": "issue_003",
+      "target_artifact": "시스템정의서 > 7.1.1 & 8.3 & 5.3",
+      "change_type": "명확화",
+      "proposed_change": "시스템정의서의 중복 표현, 조사 오타 교정 및 경어체를 평서체(~다.)로 통일",
+      "example": "[수정 전]\n- L202: 가능한 한 구현 근거, 구현 근거, 확인 가능한 패턴처럼\n- L124: ...소통하는 커뮤니티 서비스입니다.\n- L255: 팔로우업 목록는\n\n[수정 후]\n- L202: 가능한 한 구현 근거, 확인 가능한 패턴처럼\n- L124: ...소통하는 커뮤니티 서비스이다.\n- L255: 팔로우업 목록은",
+      "rationale": "단순 오타 교정 및 문서의 어조 일치성 확보",
+      "expected_effect": "문서의 문학적 완성도 및 가독성 개선",
+      "recheck_condition": "시스템정의서 내 명시된 줄들의 중복 표현, 조사 및 경어체 문장이 올바르게 교정되었는지 확인",
+      "change_risk": "auto_fix",
+      "change_group_id": "group_typo_style",
+      "risk_reason": "시스템 개발 범위 및 동작 방식에 영향이 없는 단순 교정 작업임",
+      "affected_areas": [
+        "docs_only"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "fix_004",
+      "linked_issue_id": "issue_004",
+      "target_artifact": "시스템설계서 > 7.3 테이블 정의",
+      "change_type": "명확화",
+      "proposed_change": "테이블 정의 내 [확인 필요] 주석 제거 및 사양 확정",
+      "example": "[수정 전]\n- user_auth_tokens 비고: 저장 여부 및 방식 [확인 필요]\n- repository_files 비고: 원문 저장 범위 [확인 필요]\n\n[수정 후]\n- user_auth_tokens 비고: 사용자의 GitHub OAuth Refresh Token을 양방향 암호화하여 DB에 보관. 세션 JWT 토큰은 쿠키로 관리하며 DB에 미저장.\n- repository_files 비고: 분석용 README.md 및 package.json/pyproject.toml 설정 파일 원문 텍스트 저장.",
+      "rationale": "모호한 미확정 설계 요소를 구체적이고 구현 가능한 물리 사양으로 확정",
+      "expected_effect": "개발자가 임의 구현하는 상황 방지 및 보안/가용성 정책 정합성 확보",
+      "recheck_condition": "설계서 테이블 정의 내 '[확인 필요]' 주석이 모두 삭제되고 명확한 사양으로 기술되었는지 확인",
+      "change_risk": "approval_required",
+      "change_group_id": "group_design_spec",
+      "risk_reason": "OAuth 보안 토큰 보관 범위, 수집 대상 한정 등 중요 시스템 및 보안 정책 결정이므로 사람의 승인 필요",
+      "affected_areas": [
+        "system_design",
+        "security",
+        "auth"
+      ],
+      "requires_human_approval": true
+    }
+  ]
+}

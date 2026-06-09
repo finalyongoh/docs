@@ -1,0 +1,30 @@
+{
+  "fixes": [
+    {
+      "change_group_id": "group_db_schema",
+      "suggestion_ids": [
+        "fix_006"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/시스템설계서.md",
+          "before_sha256": "d4a73f76f4a31dc75132e3733f178dcd820b95cde90a45998a311bd9b48a42f5",
+          "after_sha256": "3069c5d2f1e2efddf48a4cd8cc212dc1604d347db7f5f71f9a1aac4b897613d8"
+        }
+      ],
+      "rationale": "repository_summaries 및 repository_analyses 테이블 정의 비고란에 구체적인 status ENUM 스펙 값을 텍스트로 명기하여 설계서 상의 모호성을 제거하고 구현 일치성을 확보함."
+    },
+    {
+      "change_group_id": "group_api_schema",
+      "suggestion_ids": [
+        "fix_005"
+      ],
+      "change_risk": "approval_required",
+      "status": "approval_pending",
+      "affected_files": [],
+      "rationale": "레포지토리 상세조회 Response JSON 스키마를 1차 요약 및 2차 분석 객체로 명확히 분해 및 정렬하는 변경은 API 설계 스펙 조정이 수반되므로 수동 적용을 보류하고 관리자 승인을 요청함."
+    }
+  ]
+}

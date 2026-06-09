@@ -1,0 +1,45 @@
+{
+  "run_id": "run_20260610_001",
+  "created_at": "2026-06-10T00:39:32+09:00",
+  "feedbacks": [],
+  "final_decisions": [
+    {
+      "timestamp": "2026-06-10T00:39:32+09:00",
+      "decision": "change_group_approved",
+      "change_group_id": "group_agent_mapping",
+      "source": "human",
+      "text": "분류 매핑 룰셋 추가 승인"
+    },
+    {
+      "timestamp": "2026-06-10T00:39:32+09:00",
+      "decision": "change_group_approved",
+      "change_group_id": "group_design_spec",
+      "source": "human",
+      "text": "DB 확인필요 스펙 확정 승인"
+    },
+    {
+      "timestamp": "2026-06-10T00:41:00+09:00",
+      "decision": "resolved",
+      "source": "human",
+      "issue_id": "issue_001"
+    },
+    {
+      "timestamp": "2026-06-10T00:41:00+09:00",
+      "decision": "resolved",
+      "source": "human",
+      "issue_id": "issue_002"
+    },
+    {
+      "timestamp": "2026-06-10T00:41:00+09:00",
+      "decision": "resolved",
+      "source": "human",
+      "issue_id": "issue_003"
+    },
+    {
+      "timestamp": "2026-06-10T00:41:00+09:00",
+      "decision": "resolved",
+      "source": "human",
+      "issue_id": "issue_004"
+    }
+  ]
+}
