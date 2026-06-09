@@ -31,7 +31,7 @@ AgentHub 시스템의 기존 설계에서는 `repository_analyses` 테이블 하
 ### 2.2 2차 분석 계층 (Analysis Agent)
 - **성격**: 백그라운드 비동기 분석 워커 (Analysis Worker / Agent).
 - **입력**: `repository_snapshots`, 정적 파일/디렉토리 구조 신호, 설정 파일(package.json, pyproject.toml 등).
-- **출력**: 최종 Agent 유형 판정(복수 유형 고려), 기술 스택 분석 요약, 팔로우업 시작 가이드, Claims 대조(evidence mapping) 및 Risk 후보 진단 테이블 기록.
+- **출력**: 정적 입력 기반 Agent 유형 분류 결과(복수 유형 고려), 기술 스택 분석 요약, 팔로우업 시작 가이드, Claims 대조(evidence mapping) 및 Risk 후보 진단 테이블 기록.
 - **원칙**:
   - 1차 요약이 완료된 레포지토리를 대상으로 백그라운드 큐를 통해 비동기 처리합니다.
   - "정밀 코드 분석", "코드 기반 검증", "위험 확정 진단"과 같은 검증 보장을 암시하는 용어를 철저히 배제하고, 객관적인 대조 신호와 후보 진단으로 한정합니다.
@@ -64,7 +64,7 @@ CREATE TABLE repository_summaries (
     project_purpose TEXT,
     target_users JSON, -- 예: ["beginner", "mcp-developer"]
     possible_agent_relevance JSON, -- 고정 스키마 포맷 적용
-    followup_hints JSON, -- 예: {"readme_sections": [], "files": [], "directories": []}
+    followup_hints JSON, -- 예: {"readme_sections": [], "files": [], "directories": [], "questions": []}
     summary_limitations JSON, -- 예: ["README content was not provided."]
     generated_at DATETIME NOT NULL,
     error_message TEXT,
@@ -77,7 +77,7 @@ CREATE TABLE repository_summaries (
 ```json
 {
   "level": "high | medium | low | unknown",
-  "reason": "README/metadata 기준 AgentHub 연관성 힌트 (최종 판정이 아님)"
+  "reason": "README/metadata 기준 AgentHub 연관성 힌트 (최종 판정이 아닌 2차 Analysis 전의 임시 관심도 힌트)"
 }
 ```
 
@@ -88,7 +88,7 @@ CREATE TABLE repository_analyses (
     repository_id VARCHAR(36) NOT NULL,
     snapshot_id VARCHAR(36) NOT NULL,
     status VARCHAR(50) NOT NULL, -- not_requested, queued, running, completed, insufficient_evidence, uncertain_classification, failed, reanalysis_needed
-    agent_type VARCHAR(100), -- [확장성 고려] primary_agent_type 역할. 향후 복수 유형 지원(agent_types JSON) 대비 주석 명시
+    agent_type VARCHAR(100), -- MVP 단일 대표 유형. 복수 유형은 향후 agent_types JSON으로 확장
     tech_stack_summary TEXT,
     follow_up_guide TEXT,
     analysis_started_at DATETIME,

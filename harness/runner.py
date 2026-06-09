@@ -64,13 +64,12 @@ def artifact_root() -> Path:
 
 
 def policy_dir() -> Path:
-    new_dir = root_dir() / "harness" / "policies"
-    return new_dir if new_dir.exists() else root_dir() / "criteria"
+    return root_dir() / "harness" / "policies"
 
 
 def prompt_dir() -> Path:
-    new_dir = root_dir() / "harness" / "prompts"
-    return new_dir if new_dir.exists() else root_dir() / "prompts"
+    return root_dir() / "harness" / "prompts"
+
 
 
 def latest_criteria_path() -> Path:
