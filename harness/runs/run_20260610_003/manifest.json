@@ -1,0 +1,145 @@
+{
+  "run_id": "run_20260610_003",
+  "run_type": "review",
+  "status": "rechecked",
+  "created_at": "2026-06-10T17:21:34+09:00",
+  "runner_version": "0.4.0",
+  "reviewer": {
+    "type": "agent",
+    "name": "codex",
+    "external_provider": null
+  },
+  "criteria": {
+    "version": "0.9",
+    "path": "harness/policies/criteria_v0.9.yaml",
+    "sha256": "bb9a1df703cbb8fe45b3c5587ec6236a76366984aa928c568dd7ebdf5f9813fd"
+  },
+  "prompts": {
+    "reviewer": {
+      "version": "1",
+      "path": "harness/prompts/reviewer_v1.md",
+      "sha256": "2a846954ed055cf830c8d7775149a0913c6689ec0fda2040929a7b2557c36d76"
+    },
+    "fix_suggester": {
+      "version": "1",
+      "path": "harness/prompts/fix_suggester_v1.md",
+      "sha256": "cd6fa528531cde03131bc6ef99c22782cc921ffb632952725984ac75af9b20ca"
+    },
+    "rechecker": {
+      "version": "1",
+      "path": "harness/prompts/rechecker_v1.md",
+      "sha256": "c2b1b5cf5ba48db88ef202c1ad55ea3ed67cb3d472290469a62ed1a015e29061"
+    }
+  },
+  "work_packets": {
+    "review": {
+      "path": "work/review_packet.md",
+      "sha256": "1412293d59bf4499d20a1f52f7493aab39a17dc84b80d3b65f7951312126b73a"
+    },
+    "fix": {
+      "path": "work/fix_packet.md",
+      "sha256": "5c65a3415dc0ff5830374c856e916c3b1c66dcf2ed1079e3a2d3a9b46edeedda"
+    },
+    "recheck": {
+      "path": "work/recheck_packet.md",
+      "sha256": "722fef06dd9267f33cf2e3a8d10626e001abfe21385ac0e3b94ef7ddf66c4f80"
+    }
+  },
+  "inputs": [
+    {
+      "name": "시스템정의서.md",
+      "source_path": "artifacts/current/시스템정의서.md",
+      "snapshot_path": "inputs/시스템정의서.md",
+      "sha256": "99098b9c95a0029454809dc7a22567f80350650a8272947e6e121710375e56b4"
+    },
+    {
+      "name": "요구사항정의서.md",
+      "source_path": "artifacts/current/요구사항정의서.md",
+      "snapshot_path": "inputs/요구사항정의서.md",
+      "sha256": "fabed3aade948cbe4a4e4447c44cc24e35f8bf7be6d4f2a99d6c292545f01d12"
+    },
+    {
+      "name": "유즈케이스.md",
+      "source_path": "artifacts/current/유즈케이스.md",
+      "snapshot_path": "inputs/유즈케이스.md",
+      "sha256": "af06cc33e98ed3d844c0c4e077f3019b7cd83f60d38920467c7b90bc86d070af"
+    },
+    {
+      "name": "시스템설계서.md",
+      "source_path": "artifacts/current/시스템설계서.md",
+      "snapshot_path": "inputs/시스템설계서.md",
+      "sha256": "1f81cd3212cb9a86b12f8e4018a3b5599b5c382a35365ae9accb55b4805e5017"
+    }
+  ],
+  "outputs": {
+    "review_result_json": {
+      "path": "outputs/review_result.json",
+      "sha256": "c5b58deae298d5d3584cdb17c19c5759ff7a3bec43bd0f08acbf4a65bba1bbf9"
+    },
+    "review_result": {
+      "path": "outputs/review_result.md",
+      "sha256": "55b7a4cab463a20d02c1fad851dd6624eca9f9967bae30b586381810e1ed7953"
+    },
+    "fix_plan": {
+      "path": "outputs/fix_plan.md",
+      "sha256": "685224da0091680282e6e1367e9d952008cec630d24121f5f6b546af1a18ba4e"
+    },
+    "fix_log_01_json": {
+      "path": "outputs/fix_log_01.json",
+      "sha256": "77d6bf669f27418b828fc8c1ab0b8fcac7ca9669ce2b5a3140660655d156465b"
+    },
+    "fix_log_01": {
+      "path": "outputs/fix_log_01.md",
+      "sha256": "0ac0d2a3825b4df4c67d4fae5485a72f6ab8d1c6dcbc6f4367fd696e37d54f9e"
+    },
+    "recheck_result_json": {
+      "path": "outputs/recheck_result.json",
+      "sha256": "f1d7fe85d85fe0e7ad1a6daf56a45d13a833034fb8095ed3e33a2cdf0aa480dd"
+    },
+    "recheck_result": {
+      "path": "outputs/recheck_result.md",
+      "sha256": "d9939f368cfdf7e919fb267f5391de3fee0e1ece1c2187dcbd3d89537e6e3e7c"
+    }
+  },
+  "fixes": [
+    {
+      "index": 1,
+      "created_at": "2026-06-10T17:22:57+09:00",
+      "fix_log_json": {
+        "path": "outputs/fix_log_01.json",
+        "sha256": "77d6bf669f27418b828fc8c1ab0b8fcac7ca9669ce2b5a3140660655d156465b"
+      },
+      "fix_log": {
+        "path": "outputs/fix_log_01.md",
+        "sha256": "0ac0d2a3825b4df4c67d4fae5485a72f6ab8d1c6dcbc6f4367fd696e37d54f9e"
+      }
+    }
+  ],
+  "human_decision": "human_decision.json",
+  "recheck_inputs": [
+    {
+      "name": "시스템정의서.md",
+      "source_path": "artifacts/current/시스템정의서.md",
+      "snapshot_path": "work/recheck_inputs/시스템정의서.md",
+      "sha256": "99098b9c95a0029454809dc7a22567f80350650a8272947e6e121710375e56b4"
+    },
+    {
+      "name": "요구사항정의서.md",
+      "source_path": "artifacts/current/요구사항정의서.md",
+      "snapshot_path": "work/recheck_inputs/요구사항정의서.md",
+      "sha256": "2942be6fdd316bbef4aa2c4f4bc85882c7e1090f6bba236aa2e1fbeee4f3f220"
+    },
+    {
+      "name": "유즈케이스.md",
+      "source_path": "artifacts/current/유즈케이스.md",
+      "snapshot_path": "work/recheck_inputs/유즈케이스.md",
+      "sha256": "af06cc33e98ed3d844c0c4e077f3019b7cd83f60d38920467c7b90bc86d070af"
+    },
+    {
+      "name": "시스템설계서.md",
+      "source_path": "artifacts/current/시스템설계서.md",
+      "snapshot_path": "work/recheck_inputs/시스템설계서.md",
+      "sha256": "1f81cd3212cb9a86b12f8e4018a3b5599b5c382a35365ae9accb55b4805e5017"
+    }
+  ]
+}

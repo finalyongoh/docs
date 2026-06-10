@@ -1,0 +1,12 @@
+{
+  "recheck_results": [
+    {
+      "issue_id": "issue_008",
+      "status": "resolved_candidate",
+      "recheck_condition": "요구사항정의서 F13 내의 '자유 게시글' 텍스트가 '자유게시글'로 수정되었을 것.",
+      "finding": "요구사항정의서 F13의 요구사항 상세 내의 '자유 게시글'이 '자유게시글'로 수정 완료됨.",
+      "rationale": "요구사항정의서 F13 내 띄어쓰기가 적용되었던 '자유 게시글' 표기를 '자유게시글'로 수정하여 타 산출물과의 용어 정합성이 해결됨.",
+      "action_required": ""
+    }
+  ]
+}

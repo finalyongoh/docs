@@ -1,0 +1,36 @@
+{
+  "issues": [
+    {
+      "id": "issue_008",
+      "category": "문제",
+      "severity": "Minor",
+      "view": "정합성",
+      "location": "요구사항정의서 > 2. 기능적 요구사항",
+      "summary": "자유게시글 용어 표기 불일치 수정 (자유 게시글 -> 자유게시글)",
+      "reason": "요구사항정의서 F13에서는 '자유 게시글'로 띄어쓰기가 되어 있으나, 시스템정의서 및 요구사항정의서의 타 영역에서는 '자유게시글'로 붙여 쓰고 있어 용어 표기 정합성이 어긋남.",
+      "impact": "문서 검색성 저하 및 용어 일관성 결여",
+      "recommendation": "요구사항정의서 F13의 '자유 게시글' 표기를 '자유게시글'로 수정하여 용어를 통일함.",
+      "recheck_condition": "요구사항정의서 F13 내의 '자유 게시글' 텍스트가 '자유게시글'로 수정되었을 것."
+    }
+  ],
+  "suggestions": [
+    {
+      "id": "fix_008",
+      "linked_issue_id": "issue_008",
+      "target_artifact": "요구사항정의서 > 2. 기능적 요구사항",
+      "change_type": "명확화",
+      "proposed_change": "요구사항정의서 F13 요구사항 상세 내 '자유 게시글'을 '자유게시글'로 수정",
+      "example": "[수정 전]\n| F13 | 커뮤니티       | 자유게시판 이용                 | 사용자는 AI / Agent 기술 관련 자유 게시글을 작성, 조회, 수정 및 삭제할 수 있어야 한다.                                           | 높음   |\n\n[수정 후]\n| F13 | 커뮤니티       | 자유게시판 이용                 | 사용자는 AI / Agent 기술 관련 자유게시글을 작성, 조회, 수정 및 삭제할 수 있어야 한다.                                           | 높음   |",
+      "rationale": "시스템정의서 및 타 아티팩트와의 용어 통일을 통해 일관성을 확보함.",
+      "expected_effect": "문서 간 용어 일관성이 향상되어 가독성이 높아짐.",
+      "recheck_condition": "요구사항정의서 내에 '자유 게시글' 띄어쓰기가 '자유게시글'로 교체되었는지 확인.",
+      "change_risk": "auto_fix",
+      "change_group_id": "group_terminology_sync",
+      "risk_reason": "단순 용어 띄어쓰기 교정이므로 제품 설계나 스펙에 영향을 주지 않음.",
+      "affected_areas": [
+        "docs_only"
+      ],
+      "requires_human_approval": false
+    }
+  ]
+}
