@@ -56,7 +56,7 @@ flowchart TD
     Snapshot --> SummaryStep
 
     SummaryStep --> SummaryDB[(repository_summaries)]
-    SummaryDB --> Queue[Background Queue]
+    SummaryStep --> Queue[Background Queue]
 
     Queue --> AnalysisAgent[Analysis Agent]
     RepoMeta --> AnalysisAgent
