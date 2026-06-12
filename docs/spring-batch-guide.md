@@ -15,23 +15,23 @@
 flowchart TD
     %% 데이터 수집 및 1차 요약 (Spring Batch Job)
     subgraph BatchJob["Spring Batch Job (RepositoryBatchJob)"]
-        Collector[Collector Step (수집)] --> Snapshot[Repository Snapshot 생성]
-        Snapshot --> SummaryService[Summary Step (1차 요약)]
+        Collector["Collector Step (수집)"] --> Snapshot["Repository Snapshot 생성"]
+        Snapshot --> SummaryService["Summary Step (1차 요약)"]
     end
     
-    GitHub[GitHub API] --> Collector
-    Snapshot --> DB[(Database)]
-    SummaryService --> SummaryDB[(repository_summaries)]
+    GitHub["GitHub API"] --> Collector
+    Snapshot --> DB[("Database")]
+    SummaryService --> SummaryDB[("repository_summaries")]
     
     %% 2차 분석 에이전트 (비동기)
-    SummaryDB --> Queue[백그라운드 분석 큐]
-    Queue --> AnalysisWorker[Analysis Agent (2차 분석)]
-    AnalysisWorker --> AnalysisDB[(repository_analyses)]
+    SummaryDB --> Queue["백그라운드 분석 큐"]
+    Queue --> AnalysisWorker["Analysis Agent (2차 분석)"]
+    AnalysisWorker --> AnalysisDB[("repository_analyses")]
     
     %% API 제공 및 사용자 인터페이스
-    SummaryDB --> API[API Server]
+    SummaryDB --> API["API Server"]
     AnalysisDB --> API
-    API --> UI[User UI]
+    API --> UI["User UI"]
 
     classDef step fill:#f9f,stroke:#333,stroke-width:2px;
     classDef db fill:#bbf,stroke:#333,stroke-width:1px;
@@ -44,11 +44,11 @@ flowchart TD
 
 ```mermaid
 sequenceDiagram
-    participant Scheduler as Scheduler (Cron)
-    participant Job as RepositoryBatchJob
-    participant DB as Database
-    participant LLM as LLM API (GPT-4o mini)
-    participant Queue as Background Queue
+    participant Scheduler as "Scheduler (Cron)"
+    participant Job as "RepositoryBatchJob"
+    participant DB as "Database"
+    participant LLM as "LLM API (GPT-4o mini)"
+    participant Queue as "Background Queue"
     
     Scheduler->>Job: 1. 배치 구동 (12시간 주기)
     activate Job
@@ -101,12 +101,13 @@ spring:
   batch:
     job:
       enabled: false
-      name: RepositoryBatchJob
-  
-  # Spring Batch 메타데이터 및 서비스 데이터 저장용 데이터베이스
+    jdbc:
+      initialize-schema: always # Spring Batch 메타데이터 테이블 자동 생성 활성화
+
+  # Spring Batch 메타데이터 및 서비스 데이터 저장용 데이터베이스 (재시작 기능 검증을 위해 파일 기반 설정 권장)
   datasource:
     driver-class-name: org.h2.Driver
-    url: jdbc:h2:mem:agenthubdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    url: jdbc:h2:file:./data/agenthubdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
     username: sa
     password: 
 
@@ -140,6 +141,9 @@ llm:
 > [!NOTE]
 > - **`spring.batch.job.enabled: false`**: 이 설정은 Spring Boot 어플리케이션이 구동될 때 Batch Job이 원치 않게 바로 실행되는 것을 막아줍니다. 특정 스케줄러나 CLI 명령어를 통해서만 Job이 구동되도록 제어할 수 있습니다.
 > - **`batch.config.chunk-size`**: 네트워크 I/O(GitHub API 및 LLM 호출)가 빈번하므로 트랜잭션 크기와 메모리 점유율을 고려하여 `10` 내외의 적절한 값으로 조율하는 것을 권장합니다.
+> 
+> [!WARNING]
+> - **인메모리 H2 데이터베이스 사용 시 데이터 유실**: 인메모리 모드(`jdbc:h2:mem:agenthubdb`)를 사용할 경우 애플리케이션 종료 시 Spring Batch 메타데이터가 모두 삭제됩니다. 이로 인해 실패한 배치의 재시작(Restart) 시나리오를 검증할 수 없으므로, 로컬 개발/테스트 환경에서는 파일 기반 설정(`jdbc:h2:file:./data/agenthubdb`)을 권장합니다.
 
 ---
 
@@ -151,12 +155,12 @@ llm:
 개발 단계에서 Gradle Wrapper를 통해 특정 배치 Job을 기동하는 방법입니다.
 ```bash
 # 기본 실행 방식 (system env에 GITHUB_TOKEN과 OPENAI_API_KEY가 설정되어 있어야 합니다)
-./gradlew bootRun --args='--job.name=RepositoryBatchJob'
+./gradlew bootRun --args='--spring.batch.job.name=RepositoryBatchJob --spring.batch.job.enabled=true'
 
 # 환경 변수를 직접 주입하여 실행하는 예시
 GITHUB_TOKEN="your_github_token" \
 OPENAI_API_KEY="your_openai_api_key" \
-./gradlew bootRun --args='--job.name=RepositoryBatchJob'
+./gradlew bootRun --args='--spring.batch.job.name=RepositoryBatchJob --spring.batch.job.enabled=true'
 ```
 
 ### 3.2 빌드된 Jar 파일 직접 실행
@@ -167,7 +171,8 @@ OPENAI_API_KEY="your_openai_api_key" \
 
 # 2. 빌드된 jar 실행 (Job 파라미터로 실행 날짜 주입)
 java -jar build/libs/agenthub-batch-0.0.1-SNAPSHOT.jar \
-  --job.name=RepositoryBatchJob \
+  --spring.batch.job.name=RepositoryBatchJob \
+  --spring.batch.job.enabled=true \
   runDate=20260612_1700
 ```
 
@@ -176,7 +181,7 @@ Spring Batch는 동일한 `Job Name`과 `Job Parameters` 조합으로 이미 완
 따라서 강제로 새로운 실행을 발생시키고 싶다면, 매 실행마다 고유한 파라미터(예: timestamp, version)를 추가해야 합니다.
 ```bash
 # runDate 파라미터를 추가하여 고유한 인스턴스로 실행
-./gradlew bootRun --args='--job.name=RepositoryBatchJob runDate=20260612_1720 version=1'
+./gradlew bootRun --args='--spring.batch.job.name=RepositoryBatchJob --spring.batch.job.enabled=true runDate=20260612_1720 version=1'
 ```
 
 ---
@@ -225,14 +230,14 @@ Spring Batch는 강력한 재시작 기능을 제공합니다. 배치 구동 시
 
 ```mermaid
 flowchart TD
-    Start([배치 재실행 요청]) --> CheckInstance{이전 동일 파라미터로<br/>실행된 이력이 있는가?}
-    CheckInstance -- "아니오 (신규 실행)" --> RunAll[처음부터 모든 Step 수행]
-    CheckInstance -- "예 (기존 이력 있음)" --> CheckStatus{이전 실행의 최종<br/>상태가 FAILED인가?}
+    Start(["배치 재실행 요청"]) --> CheckInstance{"이전 동일 파라미터로<br/>실행된 이력이 있는가?"}
+    CheckInstance -- "아니오 (신규 실행)" --> RunAll["처음부터 모든 Step 수행"]
+    CheckInstance -- "예 (기존 이력 있음)" --> CheckStatus{"이전 실행의 최종<br/>상태가 FAILED인가?"}
     
-    CheckStatus -- "아니오 (COMPLETED 등)" --> Reject[JobInstanceAlreadyCompleteException 발생]
-    CheckStatus -- "예 (FAILED)" --> Resume[이전 실패한 Step 찾기]
+    CheckStatus -- "아니오 (COMPLETED 등)" --> Reject["JobInstanceAlreadyCompleteException 발생"]
+    CheckStatus -- "예 (FAILED)" --> Resume["이전 실패한 Step 찾기"]
     
-    Resume --> RunResume[실패한 Step부터 재시작<br/>성공한 Step은 건너뜀]
+    Resume --> RunResume["실패한 Step부터 재시작<br/>성공한 Step은 건너뜀"]
 ```
 
 #### 예시 시나리오:
@@ -240,6 +245,6 @@ flowchart TD
 2. 시스템 엔지니어가 API 키를 갱신하거나 타임아웃 시간을 늘려 이슈를 조치합니다.
 3. **재시작**: 기존 실행 당시 사용했던 **동일한 파라미터**(예: `runDate=20260612_1700`)를 그대로 지정하여 배치를 다시 실행합니다.
    ```bash
-   ./gradlew bootRun --args='--job.name=RepositoryBatchJob runDate=20260612_1700'
+   ./gradlew bootRun --args='--spring.batch.job.name=RepositoryBatchJob --spring.batch.job.enabled=true runDate=20260612_1700'
    ```
 4. **결과**: Spring Batch는 `CollectorStep`이 이미 성공했음을 메타데이터(`BATCH_STEP_EXECUTION`)를 통해 감지하고, **`CollectorStep`은 실행하지 않고 건너뛴 뒤 `SummaryStep`부터 시작**하여 작업을 마저 처리합니다. 이를 통해 외부 API 추가 과금이나 중복 데이터 적재를 방지할 수 있습니다.
