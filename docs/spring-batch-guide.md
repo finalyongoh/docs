@@ -24,7 +24,7 @@ flowchart TD
     SummaryService --> SummaryDB[("repository_summaries")]
     
     %% 2차 분석 에이전트 (비동기)
-    SummaryDB --> Queue["백그라운드 분석 큐"]
+    SummaryService --> Queue["백그라운드 분석 큐"]
     Queue --> AnalysisWorker["Analysis Agent (2차 분석)"]
     AnalysisWorker --> AnalysisDB[("repository_analyses")]
     
