@@ -1091,7 +1091,7 @@ components:
       enum: [COLLECT, SUMMARY, ANALYSIS, REPORT, REANALYSIS]
     BatchJobStatus:
       type: string
-      enum: [QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED]
+      enum: [QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED, PARTIAL_SUCCESS]
 
     OAuthLoginResponse:
       type: object

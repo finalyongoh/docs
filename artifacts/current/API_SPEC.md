@@ -781,7 +781,7 @@
 | `claimText` | LocalizedText | false | README에서 추출한 주장 | |
 | `claimType` | enum | true | FEATURE, ARCHITECTURE, INTEGRATION, PERFORMANCE, OTHER | `[추정]` |
 | `confidence` | number | true | 추출 신뢰도 | 0~1 |
-| `evidenceStatus` | enum | true | supported, partial, not_found, unknown | `[추정]` |
+| `evidenceStatus` | enum | true | supported, partially_supported, unsupported, unknown | `[추정]` |
 
 ### EvidenceSignalDto
 | 필드명 | 타입 | nullable | 설명 | 비고 |

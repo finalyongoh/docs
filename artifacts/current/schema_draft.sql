@@ -71,15 +71,14 @@ CREATE TABLE collection_jobs (
     updated_at timestamptz NOT NULL DEFAULT now(),
 
     CONSTRAINT chk_collection_jobs_type CHECK (job_type IN (
-        'REPOSITORY_COLLECTION',
-        'SUMMARY_GENERATION',
-        'ANALYSIS_QUEUE',
-        'ANALYSIS_WORKER',
-        'REPORT_GENERATION',
-        'NOTIFICATION_DISPATCH'
+        'COLLECT',
+        'SUMMARY',
+        'ANALYSIS',
+        'REPORT',
+        'REANALYSIS'
     )),
     CONSTRAINT chk_collection_jobs_status CHECK (status IN (
-        'QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELED', 'PARTIAL_SUCCESS'
+        'QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED', 'PARTIAL_SUCCESS'
     )),
     CONSTRAINT chk_collection_jobs_trigger CHECK (trigger_type IN ('SCHEDULED', 'MANUAL', 'RETRY')),
     CONSTRAINT chk_collection_jobs_counts CHECK (
@@ -108,6 +107,7 @@ CREATE TABLE repositories (
     is_fork boolean NOT NULL DEFAULT false,
     visibility_status varchar(20) NOT NULL DEFAULT 'VISIBLE',
     stars_total integer NOT NULL DEFAULT 0,
+    stars_7d integer NOT NULL DEFAULT 0,
     forks_total integer NOT NULL DEFAULT 0,
     open_issues_count integer NOT NULL DEFAULT 0,
     watchers_count integer NOT NULL DEFAULT 0,
@@ -326,7 +326,7 @@ CREATE TABLE read_statuses (
     updated_at timestamptz NOT NULL DEFAULT now(),
 
     CONSTRAINT uq_read_statuses_user_repository UNIQUE (user_id, repository_id),
-    CONSTRAINT chk_read_statuses_status CHECK (status IN ('READ', 'UNREAD'))
+    CONSTRAINT chk_read_statuses_status CHECK (status IN ('READ', 'UNREAD', 'FOLLOW_UP'))
 );
 
 CREATE TABLE notifications (
@@ -342,11 +342,10 @@ CREATE TABLE notifications (
     created_at timestamptz NOT NULL DEFAULT now(),
 
     CONSTRAINT chk_notifications_type CHECK (type IN (
-        'RELEASE_CREATED',
-        'STAR_SPIKE',
-        'REANALYSIS_NEEDED',
-        'REPORT_PUBLISHED',
-        'ADMIN_NOTICE'
+        'RELEASE',
+        'STAR_SURGE',
+        'REANALYSIS_COMPLETED',
+        'SYSTEM'
     ))
 );
 
@@ -438,15 +437,14 @@ CREATE TABLE reports (
     updated_at timestamptz NOT NULL DEFAULT now(),
 
     CONSTRAINT chk_reports_target_type CHECK (target_type IN (
-        'FREE_POST', 'REPOSITORY_POST', 'COMMENT', 'REPOSITORY', 'ANALYSIS', 'USER', 'SYSTEM'
+        'POST', 'COMMENT', 'ANALYSIS', 'REPOSITORY_CARD', 'USER', 'SYSTEM'
     )),
     CONSTRAINT chk_reports_reason_type CHECK (reason_type IN (
         'SPAM',
         'ABUSE',
         'OFF_TOPIC',
-        'WRONG_ANALYSIS',
-        'REANALYSIS_REQUEST',
-        'REPOSITORY_SUGGESTION',
+        'ANALYSIS_ERROR',
+        'EVIDENCE_SUGGESTION',
         'OTHER'
     )),
     CONSTRAINT chk_reports_status CHECK (status IN ('PENDING', 'REVIEWING', 'RESOLVED', 'REJECTED'))
@@ -517,6 +515,9 @@ CREATE INDEX idx_repositories_first_seen
 
 CREATE INDEX idx_repositories_stars
     ON repositories(stars_total DESC);
+
+CREATE INDEX idx_repositories_stars_7d
+    ON repositories(stars_7d DESC);
 
 CREATE INDEX idx_repositories_pushed
     ON repositories(pushed_at DESC NULLS LAST);
