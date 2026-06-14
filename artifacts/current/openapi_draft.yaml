@@ -136,6 +136,18 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/AnalysisStatus'
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
         - $ref: '#/components/parameters/Sort'
@@ -1566,6 +1578,7 @@ components:
             actionType:
               type: string
               nullable: true
+              enum: [HIDE, DELETE, RESTORE, RESOLVE_REPORT, REQUEST_REANALYSIS, HIDE_REPOSITORY, UPDATE_STATUS]
             adminMemo:
               type: string
               nullable: true
@@ -1868,6 +1881,7 @@ components:
         actionType:
           type: string
           nullable: true
+          enum: [HIDE, DELETE, RESTORE, RESOLVE_REPORT, REQUEST_REANALYSIS, HIDE_REPOSITORY, UPDATE_STATUS]
         adminMemo:
           type: string
           nullable: true

@@ -226,7 +226,7 @@
 - Request Path Parameters: 없음
 - Request Query Parameters: `period`, `bucket`, `agentType`, `language`, `limit`
 - Request Body: 없음
-- Response Body: `TrendBucketResponse[]`
+- Response Body: `TrendBucketsResponse`
 - Error Codes: `EXPLORE_001`, `EXPLORE_002`
 - 관련 요구사항: F02, F03, F04
 - 관련 유즈케이스: UC-01, UC-02
@@ -837,6 +837,24 @@
 | `bookmarked` | boolean | false | 북마크 여부 | |
 | `createdAt` | datetime | false | 생성 시각 | |
 
+### CreateBookmarkRequest
+| 필드명 | 타입 | nullable | 설명 | 비고 |
+|---|---|---:|---|---|
+| `repositoryId` | string | false | Repository ID | |
+
+### UpdateReadStatusRequest
+| 필드명 | 타입 | nullable | 설명 | 비고 |
+|---|---|---:|---|---|
+| `repositoryId` | string | false | Repository ID | |
+| `status` | enum | false | UNREAD, READ, FOLLOW_UP | |
+
+### ReadStatusResponse
+| 필드명 | 타입 | nullable | 설명 | 비고 |
+|---|---|---:|---|---|
+| `repositoryId` | string | false | Repository ID | |
+| `status` | enum | false | UNREAD, READ, FOLLOW_UP | |
+| `readAt` | datetime | true | 읽음 완료 시각 | |
+
 ### NotificationResponse
 | 필드명 | 타입 | nullable | 설명 | 비고 |
 |---|---|---:|---|---|
@@ -860,9 +878,32 @@
 | `status` | enum | false | PUBLISHED, HIDDEN, DELETED | |
 | `comments` | CommentResponse[] | false | 댓글 목록 | 상세 조회 시 포함 |
 | `commentsCount` | integer | false | 댓글 수 | |
-| `reactionsCount` | integer | false | 반응 수 | |
 | `createdAt` | datetime | false | 작성 시각 | |
 | `updatedAt` | datetime | true | 수정 시각 | |
+
+### CreateCommunityPostRequest
+| 필드명 | 타입 | nullable | 설명 | 비고 |
+|---|---|---:|---|---|
+| `boardType` | enum | false | FREE, REPOSITORY | |
+| `repositoryId` | string | true | 연결 Repository ID | |
+| `title` | string | false | 게시글 제목 | |
+| `body` | string | false | 게시글 본문 | |
+
+### UpdateCommunityPostRequest
+| 필드명 | 타입 | nullable | 설명 | 비고 |
+|---|---|---:|---|---|
+| `title` | string | true | 수정 게시글 제목 | |
+| `body` | string | true | 수정 게시글 본문 | |
+
+### CreateCommentRequest
+| 필드명 | 타입 | nullable | 설명 | 비고 |
+|---|---|---:|---|---|
+| `body` | string | false | 댓글 본문 | |
+
+### UpdateCommentRequest
+| 필드명 | 타입 | nullable | 설명 | 비고 |
+|---|---|---:|---|---|
+| `body` | string | false | 수정 댓글 본문 | |
 
 ### CommentResponse
 | 필드명 | 타입 | nullable | 설명 | 비고 |
@@ -872,9 +913,23 @@
 | `body` | string | false | 댓글 본문 | |
 | `author` | UserResponse | false | 작성자 | |
 | `status` | enum | false | PUBLISHED, HIDDEN, DELETED | |
-| `reactionsCount` | integer | false | 반응 수 | |
 | `createdAt` | datetime | false | 작성 시각 | |
 | `updatedAt` | datetime | true | 수정 시각 | |
+
+### CreateReactionRequest
+| 필드명 | 타입 | nullable | 설명 | 비고 |
+|---|---|---:|---|---|
+| `targetType` | enum | false | FREE_POST, REPOSITORY_POST, COMMENT | |
+| `targetId` | string | false | 대상 ID | |
+| `reactionType` | enum | false | LIKE, HELPFUL, TRIED, INSIGHTFUL | |
+
+### ReactionResponse
+| 필드명 | 타입 | nullable | 설명 | 비고 |
+|---|---|---:|---|---|
+| `targetType` | enum | false | FREE_POST, REPOSITORY_POST, COMMENT | |
+| `targetId` | string | false | 대상 ID | |
+| `reactionType` | enum | false | LIKE, HELPFUL, TRIED, INSIGHTFUL | |
+| `active` | boolean | false | 반응 활성화 여부 | |
 
 ### ReportResponse
 | 필드명 | 타입 | nullable | 설명 | 비고 |
@@ -884,8 +939,15 @@
 | `targetId` | string | false | 대상 ID | |
 | `reasonType` | enum | false | ABUSE, SPAM, ANALYSIS_ERROR, EVIDENCE_SUGGESTION, OTHER | |
 | `description` | string | true | 상세 설명 | |
-| `status` | enum | false | SUBMITTED, REVIEWING, RESOLVED, REJECTED | |
 | `createdAt` | datetime | false | 신고 시각 | |
+
+### CreateReportRequest
+| 필드명 | 타입 | nullable | 설명 | 비고 |
+|---|---|---:|---|---|
+| `targetType` | enum | false | POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM | |
+| `targetId` | string | false | 대상 ID | |
+| `reasonType` | enum | false | ABUSE, SPAM, OFF_TOPIC, ANALYSIS_ERROR, EVIDENCE_SUGGESTION, OTHER | |
+| `description` | string | true | 상세 신고 설명 | |
 
 ### AdminReportResponse
 | 필드명 | 타입 | nullable | 설명 | 비고 |
@@ -914,6 +976,13 @@
 | `startedAt` | datetime | true | 시작 시각 | |
 | `completedAt` | datetime | true | 완료 시각 | |
 | `errorMessage` | string | true | 실패 메시지 | 내부 메시지 노출 주의 |
+
+### ReanalyzeRequest
+| 필드명 | 타입 | nullable | 설명 | 비고 |
+|---|---|---:|---|---|
+| `target` | enum | false | SUMMARY, ANALYSIS, ALL | |
+| `reason` | string | false | 재분석 요청 사유 | |
+| `force` | boolean | false | 강제 재분석 실행 여부 | |
 
 ### ErrorResponse
 | 필드명 | 타입 | nullable | 설명 | 비고 |

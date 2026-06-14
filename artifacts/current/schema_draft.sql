@@ -111,6 +111,7 @@ CREATE TABLE repositories (
     forks_total integer NOT NULL DEFAULT 0,
     open_issues_count integer NOT NULL DEFAULT 0,
     watchers_count integer NOT NULL DEFAULT 0,
+    run_reports_count integer NOT NULL DEFAULT 0,
     pushed_at timestamptz,
     github_created_at timestamptz,
     github_updated_at timestamptz,
@@ -125,7 +126,7 @@ CREATE TABLE repositories (
     CONSTRAINT uq_repositories_full_name UNIQUE (full_name),
     CONSTRAINT chk_repositories_visibility CHECK (visibility_status IN ('VISIBLE', 'HIDDEN', 'EXCLUDED')),
     CONSTRAINT chk_repositories_counts CHECK (
-        stars_total >= 0 AND forks_total >= 0 AND open_issues_count >= 0 AND watchers_count >= 0
+        stars_total >= 0 AND forks_total >= 0 AND open_issues_count >= 0 AND watchers_count >= 0 AND run_reports_count >= 0
     )
 );
 

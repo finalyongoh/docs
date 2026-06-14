@@ -1,0 +1,89 @@
+{
+  "fixes": [
+    {
+      "change_group_id": "group_db_run_reports_count",
+      "suggestion_ids": [
+        "fix_001"
+      ],
+      "change_risk": "approval_required",
+      "status": "approval_pending",
+      "affected_files": [],
+      "rationale": "데이터베이스 물리 테이블(repositories)의 컬럼 추가는 DB/API 변경에 해당하여 사람의 명시적 승인이 요구됩니다. 따라서 적용을 유보하고 승인 대기 상태로 기록합니다.",
+      "approval_summary": "수정이 보류되었습니다. 사람의 승인 후 prepare-approved-fix 과정을 거쳐 적용될 수 있습니다.",
+      "questions": []
+    },
+    {
+      "change_group_id": "group_api_dto_completion",
+      "suggestion_ids": [
+        "fix_002"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/API_SPEC.md",
+          "before_sha256": "33b9f8ffac16d31659997080b78cc5cf545974f89b2bd69b4586be4cb8d33fc2",
+          "after_sha256": "0cf6f16aef3285e377f833035eea1b56f59f6589fa78cfc84782ecf5d2385388"
+        }
+      ],
+      "rationale": "API 명세에 누락되었던 11종의 요청/응답 DTO 테이블 정의를 추가하여 충분성을 확보하였습니다.",
+      "approval_summary": "",
+      "questions": []
+    },
+    {
+      "change_group_id": "group_api_spec_consistency",
+      "suggestion_ids": [
+        "fix_003",
+        "fix_005"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/API_SPEC.md",
+          "before_sha256": "33b9f8ffac16d31659997080b78cc5cf545974f89b2bd69b4586be4cb8d33fc2",
+          "after_sha256": "0cf6f16aef3285e377f833035eea1b56f59f6589fa78cfc84782ecf5d2385388"
+        }
+      ],
+      "rationale": "트렌드 버킷 조회 API의 Response Body 타입을 TrendBucketsResponse 로 정정하고, ReportResponse DTO status 설명 내의 SUBMITTED를 PENDING으로 변경하여 명세서 간 일치성을 보완했습니다.",
+      "approval_summary": "",
+      "questions": []
+    },
+    {
+      "change_group_id": "group_openapi_param_addition",
+      "suggestion_ids": [
+        "fix_004"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/openapi_draft.yaml",
+          "before_sha256": "501837393406449852eab8feee52dc8beed37beffdb63333651d8a060c39492d",
+          "after_sha256": "ede76ff2e1861c7b134af8cbdb06517ca57c1fad675638b8274b3bae6c5d1ac0"
+        }
+      ],
+      "rationale": "custom 기간 조회를 위한 from, to 파라미터를 openapi_draft.yaml GET /api/repositories에 추가 정의했습니다.",
+      "approval_summary": "",
+      "questions": []
+    },
+    {
+      "change_group_id": "group_openapi_enum_addition",
+      "suggestion_ids": [
+        "fix_006"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/openapi_draft.yaml",
+          "before_sha256": "501837393406449852eab8feee52dc8beed37beffdb63333651d8a060c39492d",
+          "after_sha256": "ede76ff2e1861c7b134af8cbdb06517ca57c1fad675638b8274b3bae6c5d1ac0"
+        }
+      ],
+      "rationale": "AdminReportResponse 및 UpdateAdminReportRequest의 actionType 필드에 DB check 제약조건에 상응하는 enum 값을 적용했습니다.",
+      "approval_summary": "",
+      "questions": []
+    }
+  ]
+}

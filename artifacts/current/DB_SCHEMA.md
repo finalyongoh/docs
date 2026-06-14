@@ -267,6 +267,7 @@ GitHub API 기반으로 수집한 레포지토리 기본 정보, 시점별 스�
 | stars_7d | integer | N | 0 | 최근 7일 star 증가량 캐시 | `[추정]` |
 | open_issues_count | integer | N | 0 | 최신 open issue 수 캐시 | `[추정]` |
 | watchers_count | integer | N | 0 | 최신 watcher 수 캐시 | `[추정]` |
+| run_reports_count | integer | N | 0 | 실행 보고 횟수 캐시 | `[추정]` |
 | pushed_at | timestamptz | Y |  | GitHub pushed_at |  |
 | github_created_at | timestamptz | Y |  | GitHub 생성 시각 |  |
 | github_updated_at | timestamptz | Y |  | GitHub updated_at | stale 판단 |
