@@ -74,5 +74,5 @@
     }
   },
   "fixes": [],
-  "human_decision": null
+  "human_decision": "human_decision.json"
 }

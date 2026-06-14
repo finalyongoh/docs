@@ -43,3 +43,7 @@
 - **업데이트 요약**: `review_scope`에 `시스템설계서.md`를 신규 지정하고, 문서 스펙 검증을 위한 17가지 필수 설계 항목 및 확인 기준을 `document_specific_rules` 스키마에 명문화함.
 
 
+
+### v1.0 (2026-06-14)
+- **설명**: run `run_20260612_001`의 승인된 기준 변경 제안을 적용.
+- **근거 문서**: `harness/runs/run_20260612_001/proposals/criteria_change_proposal.md`
