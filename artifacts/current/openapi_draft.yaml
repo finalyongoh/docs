@@ -1085,7 +1085,7 @@ components:
       enum: [ABUSE, SPAM, OFF_TOPIC, ANALYSIS_ERROR, EVIDENCE_SUGGESTION, OTHER]
     ReportStatus:
       type: string
-      enum: [SUBMITTED, REVIEWING, RESOLVED, REJECTED]
+      enum: [PENDING, REVIEWING, RESOLVED, REJECTED]
     BatchJobType:
       type: string
       enum: [COLLECT, SUMMARY, ANALYSIS, REPORT, REANALYSIS]
@@ -1516,6 +1516,9 @@ components:
           type: string
         postId:
           type: string
+        postType:
+          type: string
+          enum: [FREE, REPOSITORY]
         body:
           type: string
         author:
@@ -1826,12 +1829,12 @@ components:
       properties:
         targetType:
           type: string
-          enum: [POST, COMMENT]
+          enum: [FREE_POST, REPOSITORY_POST, COMMENT]
         targetId:
           type: string
         reactionType:
           type: string
-          enum: [LIKE]
+          enum: [LIKE, HELPFUL, TRIED, INSIGHTFUL]
     ReactionResponse:
       type: object
       properties:

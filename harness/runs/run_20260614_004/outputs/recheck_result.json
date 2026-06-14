@@ -1,0 +1,52 @@
+{
+  "recheck_results": [
+    {
+      "issue_id": "issue_001",
+      "status": "resolved_candidate",
+      "recheck_condition": "openapi_draft.yaml의 CreateReactionRequest 내 targetType enum에 FREE_POST와 REPOSITORY_POST가 추가되고, reactionType enum에 HELPFUL, TRIED, INSIGHTFUL이 추가되었는지 확인.",
+      "finding": "openapi_draft.yaml 파일의 CreateReactionRequest 스키마에서 targetType enum에 [FREE_POST, REPOSITORY_POST, COMMENT]가 정의되어 있고, reactionType enum에 [LIKE, HELPFUL, TRIED, INSIGHTFUL]이 정의되어 있음을 확인하였습니다.",
+      "rationale": "OpenAPI 스키마가 DB reactions 테이블 제약조건과 완전히 일치하도록 수정되어 API 스펙 불일치 문제가 성공적으로 해결되었습니다.",
+      "action_required": "없음"
+    },
+    {
+      "issue_id": "issue_002",
+      "status": "resolved_candidate",
+      "recheck_condition": "openapi_draft.yaml 내 ReportStatus enum 정의에 SUBMITTED 대신 PENDING이 적용되었는지 확인.",
+      "finding": "openapi_draft.yaml 파일의 ReportStatus 스키마에서 enum 값이 [PENDING, REVIEWING, RESOLVED, REJECTED]로 정의되어 SUBMITTED 대신 PENDING이 올바르게 적용되어 있음을 확인하였습니다.",
+      "rationale": "ReportStatus 초기 상태값이 DB status 제약조건 및 기본값과 동일하게 PENDING으로 일치되어 데이터 저장 실패 가능성이 제거되었습니다.",
+      "action_required": "없음"
+    },
+    {
+      "issue_id": "issue_003",
+      "status": "resolved_candidate",
+      "recheck_condition": "API_SPEC.md의 UserResponse DTO 명세 테이블 내 status 필드의 설명이 ACTIVE, WITHDRAWN, SUSPENDED로 수정되었는지 확인.",
+      "finding": "API_SPEC.md의 UserResponse DTO 명세 테이블에서 status 필드의 설명이 [ACTIVE, WITHDRAWN, SUSPENDED]로 교정되어 있음을 확인하였습니다.",
+      "rationale": "API_SPEC.md의 설명과 DB_SCHEMA.md 및 openapi_draft.yaml의 표준 상태값 정의가 일관성을 갖추도록 올바르게 수정되었습니다.",
+      "action_required": "없음"
+    },
+    {
+      "issue_id": "issue_004",
+      "status": "resolved_candidate",
+      "recheck_condition": "시스템설계서.md 6.2.9절 of Request JSON 구조에 target 및 force 필드가 추가되었는지 확인.",
+      "finding": "시스템설계서.md의 6.2.9절 '관리자 재분석 요청 API'의 Request JSON 예시에 필수 필드인 target과 선택 필드인 force 필드가 포함되어 명세되어 있음을 확인하였습니다.",
+      "rationale": "시스템설계서.md의 API Request Body 구조가 openapi_draft.yaml 및 API_SPEC.md의 ReanalyzeRequest 구조와 일치하도록 수정되어 호출부 파라미터 누락 오류 위험이 해결되었습니다.",
+      "action_required": "없음"
+    },
+    {
+      "issue_id": "issue_005",
+      "status": "resolved_candidate",
+      "recheck_condition": "DB_SCHEMA.md의 job_status 표기 컬럼 내 CANCELED가 CANCELLED로 변경되었는지 확인.",
+      "finding": "DB_SCHEMA.md의 job_status 후보 값들이 'QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED, PARTIAL_SUCCESS'로 표기되어 CANCELLED(L 2개) 스펠링으로 정상 변경되어 있음을 확인하였습니다.",
+      "rationale": "DB_SCHEMA.md의 상태값 명세 철자가 실제 schema_draft.sql 및 openapi_draft.yaml과 일치하도록 정정되어 표기법 불일치가 해결되었습니다.",
+      "action_required": "없음"
+    },
+    {
+      "issue_id": "issue_006",
+      "status": "resolved_candidate",
+      "recheck_condition": "CommentResponse DTO 및 OpenAPI 스키마 내에 postType(또는 boardType) 필드가 추가되어 올바르게 직렬화되는지 확인.",
+      "finding": "openapi_draft.yaml의 CommentResponse 스키마 정의 properties 내에 postType 필드가 추가되고 [FREE, REPOSITORY] enum 제약 조건이 적용되었음을 확인하였습니다.",
+      "rationale": "댓글이 속한 상위 게시글 유형을 명시하기 위한 postType 필드가 openapi_draft.yaml의 CommentResponse DTO에 추가되어 다형성 관계 매핑을 위한 정보 충분성 부족 문제가 해결되었습니다.",
+      "action_required": "없음"
+    }
+  ]
+}

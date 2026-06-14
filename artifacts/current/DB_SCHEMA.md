@@ -610,7 +610,7 @@ MVP에서는 **PostgreSQL enum 타입보다 check constraint를 우선 권장**�
 | reaction_type | LIKE, HELPFUL, TRIED, INSIGHTFUL | reactions.reaction_type |
 | report_target_type | POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM | reports.target_type |
 | report_status | PENDING, REVIEWING, RESOLVED, REJECTED | reports.status |
-| job_status | QUEUED, RUNNING, COMPLETED, FAILED, CANCELED, PARTIAL_SUCCESS | collection_jobs.status |
+| job_status | QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED, PARTIAL_SUCCESS | collection_jobs.status |
 | job_type | COLLECT, SUMMARY, ANALYSIS, REPORT, REANALYSIS | collection_jobs.job_type |
 | change_event_type | NEW_REPOSITORY, RELEASE_CREATED, STAR_SPIKE, METADATA_CHANGED, PUSHED, REANALYSIS_NEEDED | change_events.event_type |
 

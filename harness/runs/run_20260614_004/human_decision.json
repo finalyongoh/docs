@@ -1,0 +1,21 @@
+{
+  "run_id": "run_20260614_004",
+  "created_at": "2026-06-14T23:52:29+09:00",
+  "feedbacks": [],
+  "final_decisions": [
+    {
+      "timestamp": "2026-06-14T23:52:29+09:00",
+      "decision": "change_group_approved",
+      "change_group_id": "group_reaction_schema_sync",
+      "source": "human",
+      "text": "반응 스펙 확장 승인"
+    },
+    {
+      "timestamp": "2026-06-14T23:52:31+09:00",
+      "decision": "change_group_approved",
+      "change_group_id": "group_comment_polymorphism_support",
+      "source": "human",
+      "text": "댓글 다형성 필드 추가 승인"
+    }
+  ]
+}

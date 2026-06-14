@@ -1,0 +1,36 @@
+{
+  "fixes": [
+    {
+      "change_group_id": "group_reaction_schema_sync",
+      "suggestion_ids": [
+        "fix_001"
+      ],
+      "change_risk": "approval_required",
+      "status": "approved_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/openapi_draft.yaml",
+          "before_sha256": "3324b5bf5ca482cfe7cc972677d6f8cc7eab0040e9aece9ccd5005bc6222148e",
+          "after_sha256": "501837393406449852eab8feee52dc8beed37beffdb63333651d8a060c39492d"
+        }
+      ],
+      "rationale": "CreateReactionRequest 스키마의 targetType 및 reactionType enum 값들을 DB 제약조건과 기획 설계서 스펙에 맞게 FREE_POST, REPOSITORY_POST, COMMENT 및 LIKE, HELPFUL, TRIED, INSIGHTFUL로 확장하여 DB와 API 간의 데이터 유효성 정합성을 확보하였습니다."
+    },
+    {
+      "change_group_id": "group_comment_polymorphism_support",
+      "suggestion_ids": [
+        "fix_006"
+      ],
+      "change_risk": "approval_required",
+      "status": "approved_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/openapi_draft.yaml",
+          "before_sha256": "3324b5bf5ca482cfe7cc972677d6f8cc7eab0040e9aece9ccd5005bc6222148e",
+          "after_sha256": "501837393406449852eab8feee52dc8beed37beffdb63333651d8a060c39492d"
+        }
+      ],
+      "rationale": "CommentResponse DTO 및 스키마에 댓글이 속한 원글의 게시판 카테고리를 식별할 수 있는 postType 필드를 보완하여 클라이언트가 게시글 카테고리에 맞춰 라우팅할 수 있도록 지원합니다."
+    }
+  ]
+}

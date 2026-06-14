@@ -694,7 +694,7 @@
 | `displayName` | string | true | 표시명 | |
 | `avatarUrl` | string | true | 프로필 이미지 URL | |
 | `role` | enum | false | GUEST, USER, ADMIN | |
-| `status` | enum | false | ACTIVE, BLOCKED, DELETED | `[추정]` |
+| `status` | enum | false | ACTIVE, WITHDRAWN, SUSPENDED | |
 | `createdAt` | datetime | false | 가입 시각 | |
 
 ### RepositoryListItem
