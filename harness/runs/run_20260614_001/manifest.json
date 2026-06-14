@@ -1,0 +1,113 @@
+{
+  "run_id": "run_20260614_001",
+  "run_type": "review",
+  "status": "reviewed",
+  "created_at": "2026-06-14T18:11:43+09:00",
+  "runner_version": "0.4.0",
+  "reviewer": {
+    "type": "agent",
+    "name": "codex",
+    "external_provider": null
+  },
+  "criteria": {
+    "version": "1.0",
+    "path": "harness/policies/criteria_v1.0.yaml",
+    "sha256": "0d0acaf2e2d196c92b1556983f3cc92a3c3da4a955dba42f8c056528ed0a2f48"
+  },
+  "prompts": {
+    "reviewer": {
+      "version": "1",
+      "path": "harness/prompts/reviewer_v1.md",
+      "sha256": "2a846954ed055cf830c8d7775149a0913c6689ec0fda2040929a7b2557c36d76"
+    },
+    "fix_suggester": {
+      "version": "1",
+      "path": "harness/prompts/fix_suggester_v1.md",
+      "sha256": "cd6fa528531cde03131bc6ef99c22782cc921ffb632952725984ac75af9b20ca"
+    }
+  },
+  "work_packets": {
+    "review": {
+      "path": "work/review_packet.md",
+      "sha256": "a6459b51610df52a2e2f8e0f9ab929d7e3839cb020286969a4e13a8d8ef5ba19"
+    }
+  },
+  "inputs": [
+    {
+      "name": "시스템정의서.md",
+      "source_path": "artifacts/current/시스템정의서.md",
+      "snapshot_path": "inputs/시스템정의서.md",
+      "sha256": "622bd4ee690afefd91079e0b77fb0900840c95d9cbf49dd58af96fe9c6666725"
+    },
+    {
+      "name": "요구사항정의서.md",
+      "source_path": "artifacts/current/요구사항정의서.md",
+      "snapshot_path": "inputs/요구사항정의서.md",
+      "sha256": "49aac22fe37615e6575a35f0a19d62b45ede0ea78232aa06e0ed3c4020d29be1"
+    },
+    {
+      "name": "유즈케이스.md",
+      "source_path": "artifacts/current/유즈케이스.md",
+      "snapshot_path": "inputs/유즈케이스.md",
+      "sha256": "ef189f83e03325e35dd50902fd1369b1c948ca5b27a62d0239b226d12f78f996"
+    },
+    {
+      "name": "시스템설계서.md",
+      "source_path": "artifacts/current/시스템설계서.md",
+      "snapshot_path": "inputs/시스템설계서.md",
+      "sha256": "07e35c35d0c0e0b4eead3fe8c6ae2b3a92baf77406771f890a71565658e69bd9"
+    },
+    {
+      "name": "MVP_SCOPE.md",
+      "source_path": "artifacts/current/MVP_SCOPE.md",
+      "snapshot_path": "inputs/MVP_SCOPE.md",
+      "sha256": "8ba80e7ecb7364aab617441ba22be7de92687bb0b0a7e97be5a49bfb97d142ce"
+    },
+    {
+      "name": "DB_SCHEMA.md",
+      "source_path": "artifacts/current/DB_SCHEMA.md",
+      "snapshot_path": "inputs/DB_SCHEMA.md",
+      "sha256": "b4722fe97bdcd2a0dbf2403d84ec92192d71495d68d7aef5cabb98a4eb677514"
+    },
+    {
+      "name": "API_SPEC.md",
+      "source_path": "artifacts/current/API_SPEC.md",
+      "snapshot_path": "inputs/API_SPEC.md",
+      "sha256": "1cb3ae4ad0cc3f7d967b5c0c0265ce364bbc02d9b399cf999793262fcf795232"
+    },
+    {
+      "name": "AI_ANALYSIS_SPEC.md",
+      "source_path": "artifacts/current/AI_ANALYSIS_SPEC.md",
+      "snapshot_path": "inputs/AI_ANALYSIS_SPEC.md",
+      "sha256": "431428b06ddd5c31566f5ed32f489f279ef5b089b335ce77fc5fc30732ea87c4"
+    },
+    {
+      "name": "openapi_draft.yaml",
+      "source_path": "artifacts/current/openapi_draft.yaml",
+      "snapshot_path": "inputs/openapi_draft.yaml",
+      "sha256": "aa2833abd5fa29944b22f9b5d309e80fba91969bf6e7a08db07be18b37b50676"
+    },
+    {
+      "name": "schema_draft.sql",
+      "source_path": "artifacts/current/schema_draft.sql",
+      "snapshot_path": "inputs/schema_draft.sql",
+      "sha256": "fb5cc4201960fffb079d7e73603b0eb1d60d24cd9c18f514318aaaa61731f81c"
+    }
+  ],
+  "outputs": {
+    "review_result_json": {
+      "path": "outputs/review_result.json",
+      "sha256": "725f6de5a022acd1149a83e71c4c9494dd0ce67932be16092d4218029c6da799"
+    },
+    "review_result": {
+      "path": "outputs/review_result.md",
+      "sha256": "26329b644c71dedc8f0cdb95afdf5a2362e70571644b937bfda1fc5f1fbcea0a"
+    },
+    "fix_plan": {
+      "path": "outputs/fix_plan.md",
+      "sha256": "70ba0790be11384928371dfb025a03af94801164b5872a86cde3de020c3718c2"
+    }
+  },
+  "fixes": [],
+  "human_decision": null
+}
