@@ -1,7 +1,7 @@
 {
   "run_id": "run_20260614_001",
   "run_type": "review",
-  "status": "reviewed",
+  "status": "fix_pending_human",
   "created_at": "2026-06-14T18:11:43+09:00",
   "runner_version": "0.4.0",
   "reviewer": {
@@ -30,6 +30,10 @@
     "review": {
       "path": "work/review_packet.md",
       "sha256": "a6459b51610df52a2e2f8e0f9ab929d7e3839cb020286969a4e13a8d8ef5ba19"
+    },
+    "fix": {
+      "path": "work/fix_packet.md",
+      "sha256": "df9b4a6edced33dab1f93f5fc72b58ef7ba287d272b414af1bc0f9c6e8be71fc"
     }
   },
   "inputs": [
@@ -106,8 +110,29 @@
     "fix_plan": {
       "path": "outputs/fix_plan.md",
       "sha256": "70ba0790be11384928371dfb025a03af94801164b5872a86cde3de020c3718c2"
+    },
+    "fix_log_01_json": {
+      "path": "outputs/fix_log_01.json",
+      "sha256": "de398a19d214f4420a03cc36a7e240da3cba9ce322efdf22c65a99b71cf03df6"
+    },
+    "fix_log_01": {
+      "path": "outputs/fix_log_01.md",
+      "sha256": "6bf3028e31a7746e5bab3e25d62f8bbfa14a4c467db985c8dfe7e67a39fc5c67"
     }
   },
-  "fixes": [],
+  "fixes": [
+    {
+      "index": 1,
+      "created_at": "2026-06-14T18:24:18+09:00",
+      "fix_log_json": {
+        "path": "outputs/fix_log_01.json",
+        "sha256": "de398a19d214f4420a03cc36a7e240da3cba9ce322efdf22c65a99b71cf03df6"
+      },
+      "fix_log": {
+        "path": "outputs/fix_log_01.md",
+        "sha256": "6bf3028e31a7746e5bab3e25d62f8bbfa14a4c467db985c8dfe7e67a39fc5c67"
+      }
+    }
+  ],
   "human_decision": null
 }
