@@ -1,0 +1,92 @@
+{
+  "recheck_results": [
+    {
+      "issue_id": "issue_001",
+      "status": "resolved_candidate",
+      "recheck_condition": "DB_SCHEMA.md와 schema_draft.sql, openapi_draft.yaml 내 collection_jobs.job_type 허용 값이 모두 COLLECT, SUMMARY, ANALYSIS, REPORT, REANALYSIS로 일치할 것.",
+      "finding": "DB_SCHEMA.md L613 행의 job_type 허용 값이 COLLECT, SUMMARY, ANALYSIS, REPORT, REANALYSIS로 수정됨.",
+      "rationale": "물리 스키마 및 OpenAPI 문서의 스펙과 일치하여 데이터 불일치 문제가 해결됨.",
+      "action_required": ""
+    },
+    {
+      "issue_id": "issue_002",
+      "status": "resolved_candidate",
+      "recheck_condition": "DB_SCHEMA.md와 schema_draft.sql, openapi_draft.yaml 내 notifications.type 허용 값이 RELEASE, STAR_SURGE, REANALYSIS_COMPLETED, SYSTEM으로 일치할 것.",
+      "finding": "DB_SCHEMA.md L607 행의 notification_type 허용 값이 RELEASE, STAR_SURGE, REANALYSIS_COMPLETED, SYSTEM으로 수정됨.",
+      "rationale": "SQL DDL 명세 제약조건 및 OpenAPI 스펙과 일치하여 정합성이 확보됨.",
+      "action_required": ""
+    },
+    {
+      "issue_id": "issue_003",
+      "status": "resolved_candidate",
+      "recheck_condition": "DB 스키마(DB_SCHEMA.md, schema_draft.sql)와 OpenAPI(openapi_draft.yaml) 상의 severity enum 정의가 Critical, Major, Minor, Suggestion으로 일치할 것.",
+      "finding": "openapi_draft.yaml L1370의 RiskSignalDto.severity enum 값이 Critical, Major, Minor, Suggestion으로 수정됨.",
+      "rationale": "DB 스키마 및 DDL의 제약 조건과 일치하여 API 직렬화 에러 원인이 해결됨.",
+      "action_required": ""
+    },
+    {
+      "issue_id": "issue_004",
+      "status": "resolved_candidate",
+      "recheck_condition": "openapi_draft.yaml 내 AnalysisStatus enum에 not_requested가 포함되어 있을 것.",
+      "finding": "openapi_draft.yaml L1076의 AnalysisStatus enum에 not_requested가 추가됨.",
+      "rationale": "2차 분석 전의 기본 상태가 API 스펙에 반영되어 직렬화 호환성이 확보됨.",
+      "action_required": ""
+    },
+    {
+      "issue_id": "issue_005",
+      "status": "resolved_candidate",
+      "recheck_condition": "openapi_draft.yaml 내 AgentType enum에 Unknown이 포함되어 있을 것.",
+      "finding": "openapi_draft.yaml L1070의 AgentType enum에 Unknown이 추가됨.",
+      "rationale": "DB 명세 및 제약조건에 맞춰 Unknown 분류가 스펙에 정상 반영됨.",
+      "action_required": ""
+    },
+    {
+      "issue_id": "issue_006",
+      "status": "resolved_candidate",
+      "recheck_condition": "openapi_draft.yaml의 UserResponse 내 status enum이 ACTIVE, WITHDRAWN, SUSPENDED로 일치할 것.",
+      "finding": "openapi_draft.yaml L1137의 UserResponse.status enum이 ACTIVE, WITHDRAWN, SUSPENDED로 수정됨.",
+      "rationale": "DB 물리 모델 명세의 계정 상태와 API 스키마가 완벽히 얼라인됨.",
+      "action_required": ""
+    },
+    {
+      "issue_id": "issue_007",
+      "status": "resolved_candidate",
+      "recheck_condition": "DB_SCHEMA.md, schema_draft.sql, openapi_draft.yaml 간의 신고 대상 유형 enum 스펙이 'POST', 'COMMENT', 'ANALYSIS', 'REPOSITORY_CARD', 'USER', 'SYSTEM'으로 통일될 것.",
+      "finding": "DB_SCHEMA.md L610의 report_target_type과 openapi_draft.yaml L1082의 ReportTargetType이 POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM으로 통일됨.",
+      "rationale": "SQL DDL 기준의 리소스 타겟으로 모든 스펙이 일관성 있게 일치함.",
+      "action_required": ""
+    },
+    {
+      "issue_id": "issue_008",
+      "status": "resolved_candidate",
+      "recheck_condition": "openapi_draft.yaml 내 ReportReasonType enum에 OFF_TOPIC이 포함되어 있을 것.",
+      "finding": "openapi_draft.yaml L1085의 ReportReasonType enum에 OFF_TOPIC이 추가됨.",
+      "rationale": "DDL 스펙 상의 제약 조건과 일치하도록 API 사유 유형이 보완됨.",
+      "action_required": ""
+    },
+    {
+      "issue_id": "issue_009",
+      "status": "resolved_candidate",
+      "recheck_condition": "DB_SCHEMA.md의 repositories 테이블 정의에 stars_7d 컬럼이 포함될 것.",
+      "finding": "DB_SCHEMA.md L266 하위에 stars_7d 컬럼 명세 행이 정상 추가됨.",
+      "rationale": "SQL 스크립트에 기정의된 물리 속성이 설계 문서에도 완결되게 보강됨.",
+      "action_required": ""
+    },
+    {
+      "issue_id": "issue_010",
+      "status": "unresolved",
+      "recheck_condition": "시스템정의서.md의 11.2 MVP 포함 방향에 기재된 기능 범위와 MVP_SCOPE.md의 MVP 핵심 정의가 완벽히 얼라인될 것.",
+      "finding": "자유게시판 및 관심 알림 기능의 MVP 제외 수정안(fix_010)을 적용하지 않고 기존 문서를 존치하였으며, 사용자 피드백에 따라 기획 제외 결정을 기각(rejected) 처리함.",
+      "rationale": "해당 기능들이 빠른 구현이 필요하다는 피드백에 따라 제외 수정안(fix_010)은 기각되었으나, 여전히 시스템정의서(MVP 포함)와 MVP_SCOPE.md(후순위 Phase 3~4 분류) 간의 우선순위 표기가 엇갈려 모순이 존재함.",
+      "action_required": "MVP_SCOPE.md 내 해당 기능들의 배포 일정을 앞당기는(Phase 1~2로 조정) 별도의 추가 수정이 완료되어야 합니다."
+    },
+    {
+      "issue_id": "issue_011",
+      "status": "resolved_candidate",
+      "recheck_condition": "openapi_draft.yaml 및 DB_SCHEMA.md에서 visibilityStatus/visibility_status enum이 VISIBLE, HIDDEN, EXCLUDED로 통일되어 있을 것.",
+      "finding": "openapi_draft.yaml L1889 및 L1217의 visibilityStatus enum이 VISIBLE, HIDDEN, EXCLUDED로 일치되게 수정됨.",
+      "rationale": "DB 물리 명세 제약조건인 VISIBLE, HIDDEN, EXCLUDED가 DTO 명세에 올바르게 동기화됨.",
+      "action_required": ""
+    }
+  ]
+}

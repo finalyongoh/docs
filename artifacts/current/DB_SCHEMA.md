@@ -264,6 +264,7 @@ GitHub API 기반으로 수집한 레포지토리 기본 정보, 시점별 스�
 | visibility_status | varchar(20) | N | 'VISIBLE' | 서비스 노출 상태 | check |
 | stars_total | integer | N | 0 | 최신 star 수 캐시 | 목록 정렬용 `[추정]` |
 | forks_total | integer | N | 0 | 최신 fork 수 캐시 | `[추정]` |
+| stars_7d | integer | N | 0 | 최근 7일 star 증가량 캐시 | `[추정]` |
 | open_issues_count | integer | N | 0 | 최신 open issue 수 캐시 | `[추정]` |
 | watchers_count | integer | N | 0 | 최신 watcher 수 캐시 | `[추정]` |
 | pushed_at | timestamptz | Y |  | GitHub pushed_at |  |
@@ -604,13 +605,13 @@ MVP에서는 **PostgreSQL enum 타입보다 check constraint를 우선 권장**�
 | period_type | WEEKLY, MONTHLY | reports_documents.period_type |
 | post_status | PUBLISHED, HIDDEN, DELETED | free_posts.status, repository_posts.status, comments.status |
 | post_type | FREE, REPOSITORY | comments.post_type |
-| notification_type | RELEASE_CREATED, STAR_SPIKE, REANALYSIS_NEEDED, REPORT_PUBLISHED, ADMIN_NOTICE | notifications.type |
+| notification_type | RELEASE, STAR_SURGE, REANALYSIS_COMPLETED, SYSTEM | notifications.type |
 | reaction_target_type | FREE_POST, REPOSITORY_POST, COMMENT | reactions.target_type |
 | reaction_type | LIKE, HELPFUL, TRIED, INSIGHTFUL | reactions.reaction_type |
-| report_target_type | FREE_POST, REPOSITORY_POST, COMMENT, REPOSITORY, ANALYSIS, USER, SYSTEM | reports.target_type |
+| report_target_type | POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM | reports.target_type |
 | report_status | PENDING, REVIEWING, RESOLVED, REJECTED | reports.status |
 | job_status | QUEUED, RUNNING, COMPLETED, FAILED, CANCELED, PARTIAL_SUCCESS | collection_jobs.status |
-| job_type | REPOSITORY_COLLECTION, SUMMARY_GENERATION, ANALYSIS_QUEUE, ANALYSIS_WORKER, REPORT_GENERATION, NOTIFICATION_DISPATCH | collection_jobs.job_type |
+| job_type | COLLECT, SUMMARY, ANALYSIS, REPORT, REANALYSIS | collection_jobs.job_type |
 | change_event_type | NEW_REPOSITORY, RELEASE_CREATED, STAR_SPIKE, METADATA_CHANGED, PUSHED, REANALYSIS_NEEDED | change_events.event_type |
 
 ---

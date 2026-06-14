@@ -1,0 +1,138 @@
+{
+  "run_id": "run_20260614_003",
+  "run_type": "review",
+  "status": "fix_recorded",
+  "created_at": "2026-06-14T23:23:57+09:00",
+  "runner_version": "0.4.0",
+  "reviewer": {
+    "type": "agent",
+    "name": "codex",
+    "external_provider": null
+  },
+  "criteria": {
+    "version": "1.0",
+    "path": "harness/policies/criteria_v1.0.yaml",
+    "sha256": "0d0acaf2e2d196c92b1556983f3cc92a3c3da4a955dba42f8c056528ed0a2f48"
+  },
+  "prompts": {
+    "reviewer": {
+      "version": "1",
+      "path": "harness/prompts/reviewer_v1.md",
+      "sha256": "2a846954ed055cf830c8d7775149a0913c6689ec0fda2040929a7b2557c36d76"
+    },
+    "fix_suggester": {
+      "version": "1",
+      "path": "harness/prompts/fix_suggester_v1.md",
+      "sha256": "cd6fa528531cde03131bc6ef99c22782cc921ffb632952725984ac75af9b20ca"
+    }
+  },
+  "work_packets": {
+    "review": {
+      "path": "work/review_packet.md",
+      "sha256": "45254431a3bbed747d0ae2ec862dd28481de1fb5b33205f3e38d7b6e27ec3f01"
+    },
+    "fix": {
+      "path": "work/fix_packet.md",
+      "sha256": "0923149fe7b56cd9ac7b2eff0c0534eae35bd60c685cc7e3c1a851f3ecf64fa2"
+    }
+  },
+  "inputs": [
+    {
+      "name": "시스템정의서.md",
+      "source_path": "artifacts/current/시스템정의서.md",
+      "snapshot_path": "inputs/시스템정의서.md",
+      "sha256": "622bd4ee690afefd91079e0b77fb0900840c95d9cbf49dd58af96fe9c6666725"
+    },
+    {
+      "name": "요구사항정의서.md",
+      "source_path": "artifacts/current/요구사항정의서.md",
+      "snapshot_path": "inputs/요구사항정의서.md",
+      "sha256": "2d7038567bb3823108e9457bf0e1d186080563e721150ab4255864169464a77d"
+    },
+    {
+      "name": "유즈케이스.md",
+      "source_path": "artifacts/current/유즈케이스.md",
+      "snapshot_path": "inputs/유즈케이스.md",
+      "sha256": "ef189f83e03325e35dd50902fd1369b1c948ca5b27a62d0239b226d12f78f996"
+    },
+    {
+      "name": "시스템설계서.md",
+      "source_path": "artifacts/current/시스템설계서.md",
+      "snapshot_path": "inputs/시스템설계서.md",
+      "sha256": "a97d4e223448d761a75813238f9fc2e13aa21a52b289761fd3ce8272054fd29f"
+    },
+    {
+      "name": "MVP_SCOPE.md",
+      "source_path": "artifacts/current/MVP_SCOPE.md",
+      "snapshot_path": "inputs/MVP_SCOPE.md",
+      "sha256": "c005038321954c20ec955a0e1ccd42ed98ce57c41b9100d26d4bab1dbb9b8842"
+    },
+    {
+      "name": "DB_SCHEMA.md",
+      "source_path": "artifacts/current/DB_SCHEMA.md",
+      "snapshot_path": "inputs/DB_SCHEMA.md",
+      "sha256": "5cf703b8994656315b97f2d3cfdc464f479974c9d136602bf94f4fb3cf4e8799"
+    },
+    {
+      "name": "API_SPEC.md",
+      "source_path": "artifacts/current/API_SPEC.md",
+      "snapshot_path": "inputs/API_SPEC.md",
+      "sha256": "158eb53d67b49406ab7cfc5efa1a8b716aba679370c5b2810a86d12ab38e63da"
+    },
+    {
+      "name": "AI_ANALYSIS_SPEC.md",
+      "source_path": "artifacts/current/AI_ANALYSIS_SPEC.md",
+      "snapshot_path": "inputs/AI_ANALYSIS_SPEC.md",
+      "sha256": "831245e57ca2563068fe6389cf258ebd62586cb8e137b3bde1fca9e8b8393268"
+    },
+    {
+      "name": "openapi_draft.yaml",
+      "source_path": "artifacts/current/openapi_draft.yaml",
+      "snapshot_path": "inputs/openapi_draft.yaml",
+      "sha256": "ad145df7596155d2d666ec73caaebbd4f175e1505f479af1f994f972d2e89918"
+    },
+    {
+      "name": "schema_draft.sql",
+      "source_path": "artifacts/current/schema_draft.sql",
+      "snapshot_path": "inputs/schema_draft.sql",
+      "sha256": "394d23b5aa3b4ce7076e016bd0f79755ebc2f45060feb4bf00ebd297393392aa"
+    }
+  ],
+  "outputs": {
+    "review_result_json": {
+      "path": "outputs/review_result.json",
+      "sha256": "d3f0dcc279501a2c6a9cca3544cea365f1babaa3edb7067233e8afb823e27fb5"
+    },
+    "review_result": {
+      "path": "outputs/review_result.md",
+      "sha256": "b4594c06f03f439e5a5c759845b676b960a6a0ab575b62293038420d025923be"
+    },
+    "fix_plan": {
+      "path": "outputs/fix_plan.md",
+      "sha256": "0836e5209686549f42fbe52c7451ffd57a0245026fa58da448cc339ea179d8cf"
+    },
+    "fix_log_01_json": {
+      "path": "outputs/fix_log_01.json",
+      "sha256": "1d7a4671fe5bdcc6360f1375607105223f73efb52eb6e7a8aeadda8356f7179f"
+    },
+    "fix_log_01": {
+      "path": "outputs/fix_log_01.md",
+      "sha256": "8e347fc2bc0948bfeb58b7e970c7c5dbf86e7e7d03d161b59312cbed7623973c"
+    }
+  },
+  "fixes": [
+    {
+      "index": 1,
+      "created_at": "2026-06-14T23:24:40+09:00",
+      "fix_log_json": {
+        "path": "outputs/fix_log_01.json",
+        "sha256": "1d7a4671fe5bdcc6360f1375607105223f73efb52eb6e7a8aeadda8356f7179f"
+      },
+      "fix_log": {
+        "path": "outputs/fix_log_01.md",
+        "sha256": "8e347fc2bc0948bfeb58b7e970c7c5dbf86e7e7d03d161b59312cbed7623973c"
+      }
+    }
+  ],
+  "human_decision": "human_decision.json"
+}

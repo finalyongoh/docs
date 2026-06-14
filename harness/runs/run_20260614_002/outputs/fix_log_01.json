@@ -1,0 +1,186 @@
+{
+  "fixes": [
+    {
+      "change_group_id": "group_collection_jobs_schema",
+      "suggestion_ids": [
+        "fix_001"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/DB_SCHEMA.md",
+          "before_sha256": "b4722fe97bdcd2a0dbf2403d84ec92192d71495d68d7aef5cabb98a4eb677514",
+          "after_sha256": "5cf703b8994656315b97f2d3cfdc464f479974c9d136602bf94f4fb3cf4e8799"
+        }
+      ],
+      "rationale": "DB_SCHEMA.md의 job_type 값을 schema_draft.sql에 기적용된 COLLECT, SUMMARY, ANALYSIS, REPORT, REANALYSIS로 변경하여 DB 설계와 물리 스키마 정의 간의 일관성을 확보함.",
+      "approval_summary": "",
+      "questions": []
+    },
+    {
+      "change_group_id": "group_notifications_schema",
+      "suggestion_ids": [
+        "fix_002"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/DB_SCHEMA.md",
+          "before_sha256": "b4722fe97bdcd2a0dbf2403d84ec92192d71495d68d7aef5cabb98a4eb677514",
+          "after_sha256": "5cf703b8994656315b97f2d3cfdc464f479974c9d136602bf94f4fb3cf4e8799"
+        }
+      ],
+      "rationale": "DB_SCHEMA.md의 notification_type 값을 schema_draft.sql에 기적용된 RELEASE, STAR_SURGE, REANALYSIS_COMPLETED, SYSTEM으로 변경하여 DB 설계와 물리 DDL 제약 조건 간의 정합성을 일치시킴.",
+      "approval_summary": "",
+      "questions": []
+    },
+    {
+      "change_group_id": "group_risk_schema",
+      "suggestion_ids": [
+        "fix_003"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/openapi_draft.yaml",
+          "before_sha256": "5f3cf9bd9c6e8f09b132b84d45a198a5e9cd48b5d2fdb41e19dc9d1994617d3d",
+          "after_sha256": "ad145df7596155d2d666ec73caaebbd4f175e1505f479af1f994f972d2e89918"
+        }
+      ],
+      "rationale": "RiskSignalDto.severity를 DB 물리 명세인 Critical, Major, Minor, Suggestion으로 변경하여, API 직렬화 에러를 예방하고 데이터 정합성을 일치시킴.",
+      "approval_summary": "",
+      "questions": []
+    },
+    {
+      "change_group_id": "group_analysis_status_schema",
+      "suggestion_ids": [
+        "fix_004"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/openapi_draft.yaml",
+          "before_sha256": "5f3cf9bd9c6e8f09b132b84d45a198a5e9cd48b5d2fdb41e19dc9d1994617d3d",
+          "after_sha256": "ad145df7596155d2d666ec73caaebbd4f175e1505f479af1f994f972d2e89918"
+        }
+      ],
+      "rationale": "2차 분석의 최초 기본 상태인 not_requested를 OpenAPI 스펙에 추가하여, 아직 분석이 생성되지 않은 신규 수집된 레포지토리에 대한 API 응답 파싱 에러를 방지함.",
+      "approval_summary": "",
+      "questions": []
+    },
+    {
+      "change_group_id": "group_agent_type_schema",
+      "suggestion_ids": [
+        "fix_005"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/openapi_draft.yaml",
+          "before_sha256": "5f3cf9bd9c6e8f09b132b84d45a198a5e9cd48b5d2fdb41e19dc9d1994617d3d",
+          "after_sha256": "ad145df7596155d2d666ec73caaebbd4f175e1505f479af1f994f972d2e89918"
+        }
+      ],
+      "rationale": "DB 제약 조건(AgentType)에 선언된 Unknown 상태를 API 스펙에도 보완하여 분류 불가 또는 대기 상태인 레포지토리를 서빙할 때 직렬화 에러를 예방함.",
+      "approval_summary": "",
+      "questions": []
+    },
+    {
+      "change_group_id": "group_users_schema",
+      "suggestion_ids": [
+        "fix_006"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/openapi_draft.yaml",
+          "before_sha256": "5f3cf9bd9c6e8f09b132b84d45a198a5e9cd48b5d2fdb41e19dc9d1994617d3d",
+          "after_sha256": "ad145df7596155d2d666ec73caaebbd4f175e1505f479af1f994f972d2e89918"
+        }
+      ],
+      "rationale": "사용자 계정 상태에 대한 DB 물리 모델 명세(ACTIVE, WITHDRAWN, SUSPENDED)에 맞춰 API 상의 UserResponse status enum을 수정함.",
+      "approval_summary": "",
+      "questions": []
+    },
+    {
+      "change_group_id": "group_reports_schema",
+      "suggestion_ids": [
+        "fix_007",
+        "fix_008"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/DB_SCHEMA.md",
+          "before_sha256": "b4722fe97bdcd2a0dbf2403d84ec92192d71495d68d7aef5cabb98a4eb677514",
+          "after_sha256": "5cf703b8994656315b97f2d3cfdc464f479974c9d136602bf94f4fb3cf4e8799"
+        },
+        {
+          "path": "artifacts/current/openapi_draft.yaml",
+          "before_sha256": "5f3cf9bd9c6e8f09b132b84d45a198a5e9cd48b5d2fdb41e19dc9d1994617d3d",
+          "after_sha256": "ad145df7596155d2d666ec73caaebbd4f175e1505f479af1f994f972d2e89918"
+        }
+      ],
+      "rationale": "신고 대상 유형을 DDL 스크립트 스펙(POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM)으로 통일하고, 누락되었던 OFF_TOPIC 신고 사유를 보완함.",
+      "approval_summary": "",
+      "questions": []
+    },
+    {
+      "change_group_id": "group_repositories_schema",
+      "suggestion_ids": [
+        "fix_009"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/DB_SCHEMA.md",
+          "before_sha256": "b4722fe97bdcd2a0dbf2403d84ec92192d71495d68d7aef5cabb98a4eb677514",
+          "after_sha256": "5cf703b8994656315b97f2d3cfdc464f479974c9d136602bf94f4fb3cf4e8799"
+        }
+      ],
+      "rationale": "SQL 스크립트에는 있으나 스키마 명세서에서 누락되었던 repositories.stars_7d 캐시 컬럼 정의를 추가하여 설계 정합성을 확보함.",
+      "approval_summary": "",
+      "questions": []
+    },
+    {
+      "change_group_id": "group_mvp_scope_alignment",
+      "suggestion_ids": [
+        "fix_010"
+      ],
+      "change_risk": "question_required",
+      "status": "question_pending",
+      "affected_files": [],
+      "rationale": "자유게시판(F13) 및 관심 알림(F12) 기능이 기획 정의서에는 MVP 포함으로 되어 있으나, MVP 범위 계획서(MVP_SCOPE.md)에는 Phase 3~4 후순위로 미뤄져 있어 기획 얼라인이 필요함.",
+      "approval_summary": "",
+      "questions": [
+        "자유게시판(F13) 및 알림(F12) 기능을 초기 MVP(Phase 1~2) 범위에서 명시적으로 제외하고 후속 Phase 확장 대상으로 설계 문서를 정리하는 것이 기획 의도에 부합하는지 확인해 주세요."
+      ]
+    },
+    {
+      "change_group_id": "group_visibility_status_schema",
+      "suggestion_ids": [
+        "fix_011"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/openapi_draft.yaml",
+          "before_sha256": "5f3cf9bd9c6e8f09b132b84d45a198a5e9cd48b5d2fdb41e19dc9d1994617d3d",
+          "after_sha256": "ad145df7596155d2d666ec73caaebbd4f175e1505f479af1f994f972d2e89918"
+        }
+      ],
+      "rationale": "카드 숨김/표시 처리 API 상의 visibilityStatus 값을 데이터베이스 제약 조건 스펙인 VISIBLE, HIDDEN, EXCLUDED로 변경하여 런타임 저장 예외를 예방함.",
+      "approval_summary": "",
+      "questions": []
+    }
+  ]
+}

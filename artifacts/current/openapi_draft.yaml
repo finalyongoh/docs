@@ -1067,22 +1067,22 @@ components:
       enum: [GUEST, USER, ADMIN]
     AgentType:
       type: string
-      enum: [MCP, Skill, Eval, ToolUse, Framework, Other]
+      enum: [MCP, Skill, Eval, ToolUse, Framework, Other, Unknown]
     SummaryStatus:
       type: string
       enum: [completed, insufficient_context, failed]
     AnalysisStatus:
       type: string
-      enum: [queued, running, completed, insufficient_evidence, uncertain_classification, failed, reanalysis_needed]
+      enum: [not_requested, queued, running, completed, insufficient_evidence, uncertain_classification, failed, reanalysis_needed]
     TrendBucketType:
       type: string
       enum: [trending, active, new, popular, community]
     ReportTargetType:
       type: string
-      enum: [POST, COMMENT, ANALYSIS, REPOSITORY_CARD]
+      enum: [POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM]
     ReportReasonType:
       type: string
-      enum: [ABUSE, SPAM, ANALYSIS_ERROR, EVIDENCE_SUGGESTION, OTHER]
+      enum: [ABUSE, SPAM, OFF_TOPIC, ANALYSIS_ERROR, EVIDENCE_SUGGESTION, OTHER]
     ReportStatus:
       type: string
       enum: [SUBMITTED, REVIEWING, RESOLVED, REJECTED]
@@ -1134,7 +1134,7 @@ components:
           $ref: '#/components/schemas/Role'
         status:
           type: string
-          enum: [ACTIVE, BLOCKED, DELETED]
+          enum: [ACTIVE, WITHDRAWN, SUSPENDED]
         createdAt:
           type: string
           format: date-time
@@ -1214,7 +1214,7 @@ components:
             type: string
         visibilityStatus:
           type: string
-          enum: [PUBLIC, HIDDEN]
+          enum: [VISIBLE, HIDDEN, EXCLUDED]
         latestSnapshot:
           type: object
           nullable: true
@@ -1367,7 +1367,7 @@ components:
           type: string
         severity:
           type: string
-          enum: [low, medium, high, unknown]
+          enum: [Critical, Major, Minor, Suggestion]
         summary:
           $ref: '#/components/schemas/LocalizedText'
         evidencePath:
@@ -1886,7 +1886,7 @@ components:
       properties:
         visibilityStatus:
           type: string
-          enum: [PUBLIC, HIDDEN]
+          enum: [VISIBLE, HIDDEN, EXCLUDED]
         reason:
           type: string
     RetryBatchJobRequest:

@@ -1,0 +1,344 @@
+{
+  "issues": [
+    {
+      "id": "issue_001",
+      "category": "문제",
+      "severity": "Critical",
+      "view": "정합성",
+      "location": "DB_SCHEMA.md > 6.2 상태값 후보 및 schema_draft.sql > collection_jobs",
+      "summary": "collection_jobs.job_type의 허용 값 불일치",
+      "reason": "DB_SCHEMA.md에는 REPOSITORY_COLLECTION, SUMMARY_GENERATION, ANALYSIS_QUEUE 등이 적혀 있으나, schema_draft.sql 및 openapi_draft.yaml에는 COLLECT, SUMMARY, ANALYSIS 등으로 되어 있음.",
+      "impact": "배치 작업 실행 시 데이터베이스 입력 오류가 발생하고 스키마 검증 실패로 인해 애플리케이션 가동 불능 상태를 유발할 수 있음.",
+      "recommendation": "schema_draft.sql과 openapi_draft.yaml의 값으로 통일하거나, DB_SCHEMA.md를 최신화해야 함. 배치 구현 복잡도를 낮추기 위해 COLLECT, SUMMARY, ANALYSIS, REPORT, REANALYSIS 형식으로 통일할 것을 권장함.",
+      "recheck_condition": "DB_SCHEMA.md와 schema_draft.sql, openapi_draft.yaml 내 collection_jobs.job_type 허용 값이 모두 COLLECT, SUMMARY, ANALYSIS, REPORT, REANALYSIS로 일치할 것."
+    },
+    {
+      "id": "issue_002",
+      "category": "문제",
+      "severity": "Critical",
+      "view": "정합성",
+      "location": "DB_SCHEMA.md > 6.2 상태값 후보 및 schema_draft.sql > notifications",
+      "summary": "notifications 테이블의 알림 타입(type) Enum 불일치",
+      "reason": "DB_SCHEMA.md에는 RELEASE_CREATED, STAR_SPIKE, REANALYSIS_NEEDED 등으로 정의되어 있으나, schema_draft.sql과 openapi_draft.yaml에는 RELEASE, STAR_SURGE, REANALYSIS_COMPLETED, SYSTEM으로 정의되어 서로 다름.",
+      "impact": "알림 정보 수집 및 전송 시 Enum 형변환 오류로 인해 런타임 예외가 발생하거나 실시간 알림 기능이 무력화될 수 있음.",
+      "recommendation": "최종 스키마와 DDL이 이미 RELEASE, STAR_SURGE 등으로 구현된 스펙에 맞춰 DB_SCHEMA.md를 최신화할 것을 권장함.",
+      "recheck_condition": "DB_SCHEMA.md와 schema_draft.sql, openapi_draft.yaml 내 notifications.type 허용 값이 RELEASE, STAR_SURGE, REANALYSIS_COMPLETED, SYSTEM으로 일치할 것."
+    },
+    {
+      "id": "issue_003",
+      "category": "문제",
+      "severity": "Critical",
+      "view": "정합성",
+      "location": "DB_SCHEMA.md > 6.2 상태값 후보, schema_draft.sql > risk_signals, openapi_draft.yaml > RiskSignalDto",
+      "summary": "위험 요소 심각도(severity) 값의 불일치",
+      "reason": "DB 스키마 및 SQL(schema_draft.sql)에는 Critical, Major, Minor, Suggestion으로 정의되어 있으나, openapi_draft.yaml(RiskSignalDto.severity)에는 low, medium, high, unknown으로 명세되어 서로 호환되지 않음.",
+      "impact": "백엔드 분석 결과(DB)를 프론트엔드로 API 전송 시 데이터 직렬화/역직렬화 오류가 발생하거나 위험 수준이 잘못 매핑될 수 있음.",
+      "recommendation": "심각도를 Critical, Major, Minor, Suggestion으로 통일하여 openapi_draft.yaml을 수정하는 방향을 제안함.",
+      "recheck_condition": "DB 스키마(DB_SCHEMA.md, schema_draft.sql)와 OpenAPI(openapi_draft.yaml) 상의 severity enum 정의가 Critical, Major, Minor, Suggestion으로 일치할 것."
+    },
+    {
+      "id": "issue_004",
+      "category": "문제",
+      "severity": "Major",
+      "view": "정합성",
+      "location": "openapi_draft.yaml > components > schemas > AnalysisStatus",
+      "summary": "openapi_draft.yaml의 AnalysisStatus enum에서 not_requested 상태 누락",
+      "reason": "DB 스키마, SQL, AI_ANALYSIS_SPEC.md 등 모든 다른 문서에는 2차 분석 상태로 not_requested가 포함되어 있으나, openapi_draft.yaml의 AnalysisStatus 스펙에만 이 값이 빠져 있음.",
+      "impact": "레포지토리가 신규 등록되어 아직 분석이 요청되지 않은 상태에서 상세 화면을 조회하는 경우, 프론트엔드가 API 응답 데이터를 올바르게 파싱하지 못하고 오류가 발생할 수 있음.",
+      "recommendation": "openapi_draft.yaml의 AnalysisStatus enum 목록에 not_requested를 추가할 것을 제안함.",
+      "recheck_condition": "openapi_draft.yaml 내 AnalysisStatus enum에 not_requested가 포함되어 있을 것."
+    },
+    {
+      "id": "issue_005",
+      "category": "문제",
+      "severity": "Major",
+      "view": "정합성",
+      "location": "openapi_draft.yaml > components > schemas > AgentType",
+      "summary": "openapi_draft.yaml의 AgentType enum에서 Unknown 상태 누락",
+      "reason": "DB 스키마(DB_SCHEMA.md) 및 SQL(schema_draft.sql)에는 대표 에이전트 분류 유형으로 'Unknown'을 포함하고 있으나, openapi_draft.yaml의 AgentType enum 스펙에는 'Unknown'이 빠져 있음.",
+      "impact": "분류가 아직 수행되지 않았거나 파악이 모호하여 DB에 Unknown으로 저장된 레포지토리를 API로 서빙할 때 직렬화 에러 발생.",
+      "recommendation": "openapi_draft.yaml의 AgentType enum 목록에 Unknown을 추가할 것을 제안함.",
+      "recheck_condition": "openapi_draft.yaml 내 AgentType enum에 Unknown이 포함되어 있을 것."
+    },
+    {
+      "id": "issue_006",
+      "category": "문제",
+      "severity": "Major",
+      "view": "정합성",
+      "location": "DB_SCHEMA.md > 6.2 상태값 후보 및 openapi_draft.yaml > UserResponse",
+      "summary": "사용자 상태(status) enum 스펙 불일치",
+      "reason": "DB 스키마 및 SQL에는 ACTIVE, WITHDRAWN, SUSPENDED로 되어 있으나, openapi_draft.yaml 및 API_SPEC.md의 UserResponse.status에는 ACTIVE, BLOCKED, DELETED로 상이하게 정의됨.",
+      "impact": "회원 상태 변경이나 탈퇴 회원 조회 시 데이터베이스 저장 상태와 API 통신 모델 간 매핑 불일치로 버그를 야기할 수 있음.",
+      "recommendation": "데이터베이스 상태 명세(ACTIVE, WITHDRAWN, SUSPENDED)에 일치하도록 OpenAPI 스펙을 수정하는 것을 제안함.",
+      "recheck_condition": "openapi_draft.yaml의 UserResponse 내 status enum이 ACTIVE, WITHDRAWN, SUSPENDED로 일치할 것."
+    },
+    {
+      "id": "issue_007",
+      "category": "문제",
+      "severity": "Critical",
+      "view": "정합성",
+      "location": "DB_SCHEMA.md > 6.2 상태값 후보, schema_draft.sql > reports, openapi_draft.yaml > ReportTargetType",
+      "summary": "신고 대상 유형(target_type)의 다자간 불일치",
+      "reason": "DB_SCHEMA.md(FREE_POST, REPOSITORY_POST, COMMENT, REPOSITORY, ANALYSIS, USER, SYSTEM), schema_draft.sql(POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM), openapi_draft.yaml(POST, COMMENT, ANALYSIS, REPOSITORY_CARD) 간 신고 대상 유형이 불일치함.",
+      "impact": "신고하기 기능 호출 및 관리자 화면 렌더링 시, 대상 유형 식별자가 충돌하여 신고가 접수되지 않거나 데이터 무결성 외래 키 예외를 유발함.",
+      "recommendation": "유연한 다형성 신고 처리를 위해 target_type의 값을 schema_draft.sql에 정의된 'POST', 'COMMENT', 'ANALYSIS', 'REPOSITORY_CARD', 'USER', 'SYSTEM'으로 통일하고, 이에 맞춰 타 문서들을 수정할 것을 권장함.",
+      "recheck_condition": "DB_SCHEMA.md, schema_draft.sql, openapi_draft.yaml 간의 신고 대상 유형 enum 스펙이 'POST', 'COMMENT', 'ANALYSIS', 'REPOSITORY_CARD', 'USER', 'SYSTEM'으로 통일될 것."
+    },
+    {
+      "id": "issue_008",
+      "category": "문제",
+      "severity": "Major",
+      "view": "정합성",
+      "location": "schema_draft.sql > reports 및 openapi_draft.yaml > ReportReasonType",
+      "summary": "신고 사유 유형(reason_type)의 OFF_TOPIC 값 누락",
+      "reason": "schema_draft.sql에는 신고 사유로 'OFF_TOPIC'을 명세하고 있으나, openapi_draft.yaml of ReportReasonType enum에는 'OFF_TOPIC'이 누락되어 있음.",
+      "impact": "사용자가 커뮤니티 성격에 맞지 않는 게시글을 OFF_TOPIC 사유로 신고하려고 할 때, API 스펙 위반 오류가 발생하여 처리가 불가능함.",
+      "recommendation": "openapi_draft.yaml의 ReportReasonType enum에 OFF_TOPIC을 추가할 것을 권장함.",
+      "recheck_condition": "openapi_draft.yaml 내 ReportReasonType enum에 OFF_TOPIC이 포함되어 있을 것."
+    },
+    {
+      "id": "issue_009",
+      "category": "문제",
+      "severity": "Major",
+      "view": "충분성",
+      "location": "DB_SCHEMA.md > 5.3 repositories",
+      "summary": "repositories 테이블의 stars_7d 물리 컬럼 정의 누락",
+      "reason": "schema_draft.sql 및 openapi_draft.yaml에는 최근 7일간의 star 증가량 랭킹을 제공하기 위한 stars_7d 필드가 repositories 테이블과 DTO에 존재하나, 정작 DB 스키마 정의 문서(DB_SCHEMA.md)의 컬럼 정의표에는 stars_7d 컬럼이 완전히 빠져 있음.",
+      "impact": "데이터 모델 검토 및 랭킹 정렬 쿼리 구현 설계 시, 스키마 명세 문서만 참조할 경우 컬럼이 누락되어 정량적 정렬 기능을 잘못 설계할 위험이 있음.",
+      "recommendation": "DB_SCHEMA.md의 repositories 테이블 명세표에 stars_7d 컬럼 정의를 추가할 것을 제안함.",
+      "recheck_condition": "DB_SCHEMA.md의 repositories 테이블 정의에 stars_7d 컬럼이 포함될 것."
+    },
+    {
+      "id": "issue_010",
+      "category": "확인 질문",
+      "severity": "Major",
+      "view": "정합성",
+      "location": "시스템정의서.md > 11.2 MVP 포함 방향 vs MVP_SCOPE.md > 3.1 기능 요구사항",
+      "summary": "자유게시판 및 관심 레포지토리 알림 기능의 MVP 범위 충돌",
+      "reason": "시스템정의서.md에는 자유게시판(F13) 및 관심 레포지토리 변경 알림(F12)이 MVP 포함 방향(11.2)에 명시되어 있으나, MVP_SCOPE.md에서는 이 기능들이 각각 Phase 4 및 Phase 3 후순위로 미뤄져 있음.",
+      "impact": "개발 범위 산정 시 MVP와 후속 Phase 범위 구분이 불명확해져 일정 계획 수립에 차질이 생기고 리소스 배분에 혼란이 가중됨.",
+      "recommendation": "어떤 문서의 MVP 범위를 최종으로 삼을 것인지 확정해야 함. 일반적으로 MVP_SCOPE.md의 단계별 릴리즈 계획(Phase 1~2를 진정한 MVP로 규정하고 자유게시판 및 알림은 후속 확장)을 기준으로 삼고 시스템정의서의 MVP 포함 방향 문구를 이에 맞춰 보정해야 함.",
+      "recheck_condition": "시스템정의서.md의 11.2 MVP 포함 방향에 기재된 기능 범위와 MVP_SCOPE.md의 MVP 핵심 정의가 완벽히 얼라인될 것."
+    },
+    {
+      "id": "issue_011",
+      "category": "문제",
+      "severity": "Major",
+      "view": "정합성",
+      "location": "openapi_draft.yaml > UpdateRepositoryVisibilityRequest 및 DB_SCHEMA.md > 6.2 상태값 후보",
+      "summary": "visibilityStatus의 Enum 값 상호 불일치",
+      "reason": "DB_SCHEMA.md 및 schema_draft.sql에는 visibility_status 값으로 VISIBLE, HIDDEN, EXCLUDED가 사용되고 있으나, openapi_draft.yaml 및 API_SPEC.md의 UpdateRepositoryVisibilityRequest 및 DetailResponse에서는 PUBLIC, HIDDEN 상태 값을 혼용하여 매핑 에러 유발.",
+      "impact": "관리자가 레포지토리 카드를 표시/숨김 조치할 때 API 상의 PUBLIC 값과 DB 상의 VISIBLE 값이 어긋나 상태가 정상적으로 저장되지 않고 런타임 검증 에러 유발.",
+      "recommendation": "API 및 OpenAPI 상의 상태 값을 데이터베이스 스펙인 'VISIBLE', 'HIDDEN' 등으로 통일하여 수정할 것을 제안함.",
+      "recheck_condition": "openapi_draft.yaml 및 DB_SCHEMA.md에서 visibilityStatus/visibility_status enum이 VISIBLE, HIDDEN, EXCLUDED로 통일되어 있을 것."
+    }
+  ],
+  "suggestions": [
+    {
+      "id": "fix_001",
+      "linked_issue_id": "issue_001",
+      "target_artifact": "DB_SCHEMA.md > 6.2 상태값 후보",
+      "change_type": "명확화",
+      "proposed_change": "DB_SCHEMA.md의 job_type 값을 schema_draft.sql에 맞춰 COLLECT, SUMMARY, ANALYSIS, REPORT, REANALYSIS로 수정",
+      "example": "[수정 전]\\n| job_type | REPOSITORY_COLLECTION, SUMMARY_GENERATION, ANALYSIS_QUEUE, ANALYSIS_WORKER, REPORT_GENERATION, NOTIFICATION_DISPATCH | collection_jobs.job_type |\\n\\n[수정 후]\\n| job_type | COLLECT, SUMMARY, ANALYSIS, REPORT, REANALYSIS | collection_jobs.job_type |",
+      "rationale": "실제 데이터베이스와 OpenAPI 스펙에서 사용하는 간결한 Enum 값을 문서에도 동일하게 정의함.",
+      "expected_effect": "DB와 문서 형상 간 정합성 확보로 배치 작업 상태 로깅 기능의 개발 혼란 제거.",
+      "recheck_condition": "DB_SCHEMA.md L613 행의 job_type 허용 값이 COLLECT, SUMMARY, ANALYSIS, REPORT, REANALYSIS로 수정되었는지 확인.",
+      "change_risk": "auto_fix",
+      "change_group_id": "group_collection_jobs_schema",
+      "risk_reason": "문서 내부 근거에 입각하여 schema_draft.sql에 맞춰 용어 정합성을 확보하는 단순 수정이므로 auto_fix로 분류함.",
+      "affected_areas": [
+        "docs_only"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "fix_002",
+      "linked_issue_id": "issue_002",
+      "target_artifact": "DB_SCHEMA.md > 6.2 상태값 후보",
+      "change_type": "명확화",
+      "proposed_change": "DB_SCHEMA.md의 notification_type 값을 schema_draft.sql에 맞춰 RELEASE, STAR_SURGE, REANALYSIS_COMPLETED, SYSTEM으로 수정",
+      "example": "[수정 전]\\n| notification_type | RELEASE_CREATED, STAR_SPIKE, REANALYSIS_NEEDED, REPORT_PUBLISHED, ADMIN_NOTICE | notifications.type |\\n\\n[수정 후]\\n| notification_type | RELEASE, STAR_SURGE, REANALYSIS_COMPLETED, SYSTEM | notifications.type |",
+      "rationale": "SQL DDL에 적용된 타입 명세에 맞추어 스키마 정의 문서의 값을 일치시킴.",
+      "expected_effect": "알림 데이터 적재 및 API 응답 스펙의 불일치 원인을 근본적으로 해결.",
+      "recheck_condition": "DB_SCHEMA.md L607 행의 notification_type 값이 RELEASE, STAR_SURGE, REANALYSIS_COMPLETED, SYSTEM으로 변경되었는지 확인.",
+      "change_risk": "auto_fix",
+      "change_group_id": "group_notifications_schema",
+      "risk_reason": "SQL 스펙에 따른 문서 정합성 보정이므로 auto_fix로 분류함.",
+      "affected_areas": [
+        "docs_only"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "fix_003",
+      "linked_issue_id": "issue_003",
+      "target_artifact": "openapi_draft.yaml > components > schemas > RiskSignalDto",
+      "change_type": "명확화",
+      "proposed_change": "openapi_draft.yaml의 RiskSignalDto.severity enum 정의를 Critical, Major, Minor, Suggestion으로 수정",
+      "example": "[수정 전]\\n        severity:\\n          type: string\\n          enum: [low, medium, high, unknown]\\n\\n[수정 후]\\n        severity:\\n          type: string\\n          enum: [Critical, Major, Minor, Suggestion]",
+      "rationale": "DB 스키마 명세서와 SQL 제약 조건에 이미 맞춰진 값으로 OpenAPI 명세를 수정하여 정합성을 일치시킴.",
+      "expected_effect": "프론트엔드와 백엔드 간의 위험 요소 심각도 데이터 직렬화 에러 예방 및 UI 렌더링 일관성 확보.",
+      "recheck_condition": "openapi_draft.yaml 파일 내 RiskSignalDto.severity의 enum 값이 Critical, Major, Minor, Suggestion으로 일치하는지 확인.",
+      "change_risk": "auto_fix",
+      "change_group_id": "group_risk_schema",
+      "risk_reason": "DB 정의 문서와 DDL 기준에 맞추어 API 명세를 정합화하는 단순 수정이므로 auto_fix로 분류함.",
+      "affected_areas": [
+        "docs_only",
+        "api"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "fix_004",
+      "linked_issue_id": "issue_004",
+      "target_artifact": "openapi_draft.yaml > components > schemas > AnalysisStatus",
+      "change_type": "추가",
+      "proposed_change": "openapi_draft.yaml의 AnalysisStatus enum에 not_requested를 추가",
+      "example": "[수정 전]\\n    AnalysisStatus:\\n      type: string\\n      enum: [queued, running, completed, insufficient_evidence, uncertain_classification, failed, reanalysis_needed]\\n\\n[수정 후]\\n    AnalysisStatus:\\n      type: string\\n      enum: [not_requested, queued, running, completed, insufficient_evidence, uncertain_classification, failed, reanalysis_needed]",
+      "rationale": "분석 대기 전의 최초 기본 상태인 not_requested를 OpenAPI 스펙에 추가하여 데이터 직렬화 에러를 수정함.",
+      "expected_effect": "신규 수집 상태의 레포지토리에 대한 API 응답 파싱 에러 방지.",
+      "recheck_condition": "openapi_draft.yaml 파일 L1076 부근의 AnalysisStatus enum에 not_requested가 명시되었는지 확인.",
+      "change_risk": "auto_fix",
+      "change_group_id": "group_analysis_status_schema",
+      "risk_reason": "도메인 설계 및 DB에 기정의된 필수 상태를 OpenAPI에 매칭하는 정합성 보정이므로 auto_fix로 분류함.",
+      "affected_areas": [
+        "docs_only",
+        "api"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "fix_005",
+      "linked_issue_id": "issue_005",
+      "target_artifact": "openapi_draft.yaml > components > schemas > AgentType",
+      "change_type": "추가",
+      "proposed_change": "openapi_draft.yaml의 AgentType enum에 Unknown을 추가",
+      "example": "[수정 전]\\n    AgentType:\\n      type: string\\n      enum: [MCP, Skill, Eval, ToolUse, Framework, Other]\\n\\n[수정 후]\\n    AgentType:\\n      type: string\\n      enum: [MCP, Skill, Eval, ToolUse, Framework, Other, Unknown]",
+      "rationale": "DB 스키마 명세 및 제약조건에 선언된 Unknown 상태를 API 스펙에도 동일하게 적용하여 직렬화 예외를 방지함.",
+      "expected_effect": "분류 미완료/분류 불가 상태인 레포지토리에 대한 API 응답 안정성 확보.",
+      "recheck_condition": "openapi_draft.yaml 파일 L1070 부근의 AgentType enum에 Unknown이 추가되었는지 확인.",
+      "change_risk": "auto_fix",
+      "change_group_id": "group_agent_type_schema",
+      "risk_reason": "DB 명세 정합성 보정이므로 auto_fix로 분류함.",
+      "affected_areas": [
+        "docs_only",
+        "api"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "fix_006",
+      "linked_issue_id": "issue_006",
+      "target_artifact": "openapi_draft.yaml > components > schemas > UserResponse",
+      "change_type": "명확화",
+      "proposed_change": "openapi_draft.yaml의 UserResponse 내 status enum을 ACTIVE, WITHDRAWN, SUSPENDED로 변경",
+      "example": "[수정 전]\\n        status:\\n          type: string\\n          enum: [ACTIVE, BLOCKED, DELETED]\\n\\n[수정 후]\\n        status:\\n          type: string\\n          enum: [ACTIVE, WITHDRAWN, SUSPENDED]",
+      "rationale": "사용자 계정 상태에 대한 DB 물리 모델 명세에 맞추어 API 상의 enum 스키마를 정합화함.",
+      "expected_effect": "탈퇴 및 정지 회원의 상태 관리 기능 개발 시 데이터 무결성 불일치 원인 차단.",
+      "recheck_condition": "openapi_draft.yaml 파일 L1137 부근의 UserResponse.status enum에 WITHDRAWN, SUSPENDED가 반영되었는지 확인.",
+      "change_risk": "auto_fix",
+      "change_group_id": "group_users_schema",
+      "risk_reason": "DB 명세에 준거하여 API 명세를 맞추는 용어 정합성 정정이므로 auto_fix로 분류함.",
+      "affected_areas": [
+        "docs_only",
+        "api"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "fix_007",
+      "linked_issue_id": "issue_007",
+      "target_artifact": "DB_SCHEMA.md > 6.2 상태값 후보 및 openapi_draft.yaml > ReportTargetType",
+      "change_type": "명확화",
+      "proposed_change": "DB_SCHEMA.md와 openapi_draft.yaml의 신고 대상 유형을 schema_draft.sql에 정의된 POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM으로 통일",
+      "example": "[수정 전 (DB_SCHEMA.md)]\\n| report_target_type | FREE_POST, REPOSITORY_POST, COMMENT, REPOSITORY, ANALYSIS, USER, SYSTEM | reports.target_type |\\n\\n[수정 후 (DB_SCHEMA.md)]\\n| report_target_type | POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM | reports.target_type |\\n\\n[수정 전 (openapi_draft.yaml)]\\n    ReportTargetType:\\n      type: string\\n      enum: [POST, COMMENT, ANALYSIS, REPOSITORY_CARD]\\n\\n[수정 후 (openapi_draft.yaml)]\\n    ReportTargetType:\\n      type: string\\n      enum: [POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM]",
+      "rationale": "SQL DDL의 스펙에 맞추어 신고 가능한 리소스 대상을 스키마 정의서와 API 명세에도 동일하게 매핑함.",
+      "expected_effect": "신고 접수 API와 데이터베이스 저장 로직 간의 대상 식별자 호환성 예외 완벽 해결.",
+      "recheck_condition": "DB_SCHEMA.md L610의 report_target_type과 openapi_draft.yaml L1082의 ReportTargetType이 POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM으로 정의되었는지 확인.",
+      "change_risk": "auto_fix",
+      "change_group_id": "group_reports_schema",
+      "risk_reason": "SQL DDL 기준에 맞춰 DB_SCHEMA.md 및 API를 동기화하는 구조 정합성 수정이므로 auto_fix로 분류함.",
+      "affected_areas": [
+        "docs_only",
+        "api"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "fix_008",
+      "linked_issue_id": "issue_008",
+      "target_artifact": "openapi_draft.yaml > components > schemas > ReportReasonType",
+      "change_type": "추가",
+      "proposed_change": "openapi_draft.yaml of ReportReasonType enum에 OFF_TOPIC을 추가",
+      "example": "[수정 전]\\n    ReportReasonType:\\n      type: string\\n      enum: [ABUSE, SPAM, ANALYSIS_ERROR, EVIDENCE_SUGGESTION, OTHER]\\n\\n[수정 후]\\n    ReportReasonType:\\n      type: string\\n      enum: [ABUSE, SPAM, OFF_TOPIC, ANALYSIS_ERROR, EVIDENCE_SUGGESTION, OTHER]",
+      "rationale": "SQL DDL(chk_reports_reason_type)에 선언된 OFF_TOPIC 제약 조건 값을 API 명세에도 누락 없이 정합화함.",
+      "expected_effect": "커뮤니티 신고 기능 구현 시 주제 외 게시물 신고 경로의 오류 방지.",
+      "recheck_condition": "openapi_draft.yaml 파일 L1085 부근 of ReportReasonType enum에 OFF_TOPIC이 정의되어 있는지 확인.",
+      "change_risk": "auto_fix",
+      "change_group_id": "group_reports_schema",
+      "risk_reason": "SQL 제약 조건에 맞춘 API 스펙 동기화이므로 auto_fix로 분류함.",
+      "affected_areas": [
+        "docs_only",
+        "api"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "fix_009",
+      "linked_issue_id": "issue_009",
+      "target_artifact": "DB_SCHEMA.md > 5.3 repositories",
+      "change_type": "추가",
+      "proposed_change": "DB_SCHEMA.md의 repositories 테이블 정의표에 stars_7d 컬럼 명세를 추가",
+      "example": "[수정 전]\\n| forks_total | integer | N | 0 | 최신 fork 수 캐시 | `[추정]` |\\n| open_issues_count | integer | N | 0 | 최신 open issue 수 캐시 | `[추정]` |\\n\\n[수정 후]\\n| forks_total | integer | N | 0 | 최신 fork 수 캐시 | `[추정]` |\\n| stars_7d | integer | N | 0 | 최근 7일 star 증가량 캐시 | `[추정]` |\\n| open_issues_count | integer | N | 0 | 최신 open issue 수 캐시 | `[추정]` |",
+      "rationale": "SQL 스크립트에 반영된 stars_7d 물리 컬럼의 누락을 스키마 명세서에 추가하여 설계의 완결성을 확보함.",
+      "expected_effect": "급상승 추천 버킷 및 정렬 로직 개발 시 스키마 불일치로 인한 오인지 방지.",
+      "recheck_condition": "DB_SCHEMA.md 파일의 repositories 테이블 정의 영역에 stars_7d 행이 정상 삽입되었는지 확인.",
+      "change_risk": "auto_fix",
+      "change_group_id": "group_repositories_schema",
+      "risk_reason": "SQL DDL 기준을 문서에 보완하는 작업이므로 auto_fix로 분류함.",
+      "affected_areas": [
+        "docs_only"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "fix_010",
+      "linked_issue_id": "issue_010",
+      "target_artifact": "시스템정의서.md > 11. MVP 방향 > 11.2 MVP 포함 방향",
+      "change_type": "검증 필요",
+      "proposed_change": "시스템정의서.md의 11.2 절에서 후순위로 조정된 자유게시판 및 변경 알림 기능 등의 문구를 제거하거나 Phase 3~4 확장 대상으로 명확히 구분하여 기술",
+      "example": "[수정 전]\\n- 최소 커뮤니티 신호 기능\\n- 비로그인/로그인/관리자 역할 구분\\n- 관심 레포지토리 변경 알림 기능 (북마크한 레포지토리의 업데이트, release 등 감지 및 알림)\\n- 자유게시판 기능 (AI/Agent 관련 자유 주제의 게시글 및 댓글 작성)\\n\\n[수정 후]\\n- 최소 커뮤니티 신호 기능\\n- 비로그인/로그인/관리자 역할 구분\\n* 관심 레포지토리 변경 알림 기능 및 자유게시판 기능은 초기 MVP(Phase 1~2) 범위에서 제외하며, 관심 관리(Phase 3) 및 커뮤니티/관리자(Phase 4) 확장 단계에서 순차 적용한다.",
+      "rationale": "MVP_SCOPE.md 및 실제 구현 제약을 고려하여, 초기 MVP 단계에서 구현 불가능한 후순위 기능군을 MVP 정의서 상에서도 제외 처리함으로써 기획상의 충돌을 차단함.",
+      "expected_effect": "초기 개발 착수 시 MVP 구현 타겟 범위를 명확히 싱크하여 프로젝트 관리 효율 증대.",
+      "recheck_condition": "시스템정의서.md의 11.2 절에서 자유게시판 및 변경 알림 기능이 Phase 3~4 후순위 확장군으로 별도 분리/수정되었는지 확인.",
+      "change_risk": "question_required",
+      "change_group_id": "group_mvp_scope_alignment",
+      "risk_reason": "제품 범위와 개발 일정에 직접적인 영향을 주며 기획자 및 사용자의 판단과 의사결정이 필요하므로 question_required로 분류함.",
+      "affected_areas": [
+        "mvp",
+        "product_scope"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "fix_011",
+      "linked_issue_id": "issue_011",
+      "target_artifact": "openapi_draft.yaml > components > schemas > UpdateRepositoryVisibilityRequest",
+      "change_type": "명확화",
+      "proposed_change": "openapi_draft.yaml의 UpdateRepositoryVisibilityRequest 및 RepositoryDetailResponse에서 visibilityStatus 값을 VISIBLE, HIDDEN, EXCLUDED로 수정",
+      "example": "[수정 전]\\n    UpdateRepositoryVisibilityRequest:\\n      type: object\\n      required: [visibilityStatus, reason]\\n      properties:\\n        visibilityStatus:\\n          type: string\\n          enum: [PUBLIC, HIDDEN]\\n\\n[수정 후]\\n    UpdateRepositoryVisibilityRequest:\\n      type: object\\n      required: [visibilityStatus, reason]\\n      properties:\\n        visibilityStatus:\\n          type: string\\n          enum: [VISIBLE, HIDDEN, EXCLUDED]",
+      "rationale": "데이터베이스의 visibility_status 제약 조건 스펙에 일치하도록 OpenAPI 스펙 상의 enum 값을 동일하게 수정함.",
+      "expected_effect": "관리자 조치 API 적용 시 상태 전환 에러 차단.",
+      "recheck_condition": "openapi_draft.yaml L1889 부근의 UpdateRepositoryVisibilityRequest.visibilityStatus enum에 VISIBLE이 정의되었는지 확인.",
+      "change_risk": "auto_fix",
+      "change_group_id": "group_visibility_status_schema",
+      "risk_reason": "DB 명세 제약조건에 API 스펙을 동기화하는 용어 정정이므로 auto_fix로 분류함.",
+      "affected_areas": [
+        "docs_only",
+        "api"
+      ],
+      "requires_human_approval": false
+    }
+  ]
+}
