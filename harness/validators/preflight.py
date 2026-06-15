@@ -1,3 +1,11 @@
+# Limitations of Preflight Validators:
+# - SQL Validator: Does not parse full SQL grammar. It is a simple check that strips
+#   single-line comments, splits statements by semicolons, and checks that parenthesis counts match.
+#   Limitations: Can misbehave if string literals contain semicolons or parenthesis.
+# - Markdown Validator: Simply counts triple backticks (```) to verify they are balanced.
+#   Limitations: Can fail if triple backticks are used inside code block comments,
+#   escaped backticks, or other non-standard text.
+
 import yaml
 import re
 
