@@ -1,70 +1,70 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "ReviewResult",
-  "type": "OBJECT",
+  "type": "object",
   "properties": {
     "issues": {
-      "type": "ARRAY",
+      "type": "array",
       "items": {
-        "type": "OBJECT",
+        "type": "object",
         "properties": {
-          "id": { "type": "STRING" },
-          "category": { "type": "STRING" },
-          "severity": { "type": "STRING", "enum": ["Critical", "Major", "Minor", "Suggestion"] },
-          "view": { "type": "STRING" },
+          "id": { "type": "string" },
+          "category": { "type": "string" },
+          "severity": { "type": "string", "enum": ["Critical", "Major", "Minor", "Suggestion"] },
+          "view": { "type": "string" },
           "location": {
-            "type": "OBJECT",
+            "type": "object",
             "properties": {
-              "file": { "type": "STRING" },
-              "line_start": { "type": "INTEGER" },
-              "line_end": { "type": "INTEGER" },
-              "text_snippet": { "type": "STRING" }
+              "file": { "type": "string" },
+              "line_start": { "type": "integer" },
+              "line_end": { "type": "integer" },
+              "text_snippet": { "type": "string" }
             },
             "required": ["file", "line_start", "line_end", "text_snippet"]
           },
-          "summary": { "type": "STRING" },
-          "reason": { "type": "STRING" },
-          "impact": { "type": "STRING" },
-          "recommendation": { "type": "STRING" },
+          "summary": { "type": "string" },
+          "reason": { "type": "string" },
+          "impact": { "type": "string" },
+          "recommendation": { "type": "string" },
           "evidence": {
-            "type": "ARRAY",
-            "items": { "type": "STRING" }
+            "type": "array",
+            "items": { "type": "string" }
           },
           "requirement_ids": {
-            "type": "ARRAY",
-            "items": { "type": "STRING" }
+            "type": "array",
+            "items": { "type": "string" }
           },
           "related_issue_ids": {
-            "type": "ARRAY",
-            "items": { "type": "STRING" }
+            "type": "array",
+            "items": { "type": "string" }
           },
-          "recheck_condition": { "type": "STRING" }
+          "recheck_condition": { "type": "string" }
         },
         "required": ["id", "category", "severity", "view", "location", "summary", "reason", "impact", "recommendation", "recheck_condition"]
       }
     },
     "suggestions": {
-      "type": "ARRAY",
+      "type": "array",
       "items": {
-        "type": "OBJECT",
+        "type": "object",
         "properties": {
-          "id": { "type": "STRING" },
-          "linked_issue_id": { "type": "STRING" },
-          "target_artifact": { "type": "STRING" },
-          "change_type": { "type": "STRING" },
-          "proposed_change": { "type": "STRING" },
-          "example": { "type": "STRING" },
-          "rationale": { "type": "STRING" },
-          "expected_effect": { "type": "STRING" },
-          "recheck_condition": { "type": "STRING" },
-          "change_risk": { "type": "STRING", "enum": ["auto_fix", "approval_required", "question_required"] },
-          "change_group_id": { "type": "STRING" },
-          "risk_reason": { "type": "STRING" },
+          "id": { "type": "string" },
+          "linked_issue_id": { "type": "string" },
+          "target_artifact": { "type": "string" },
+          "change_type": { "type": "string" },
+          "proposed_change": { "type": "string" },
+          "example": { "type": "string" },
+          "rationale": { "type": "string" },
+          "expected_effect": { "type": "string" },
+          "recheck_condition": { "type": "string" },
+          "change_risk": { "type": "string", "enum": ["auto_fix", "approval_required", "question_required"] },
+          "change_group_id": { "type": "string" },
+          "risk_reason": { "type": "string" },
           "affected_areas": {
-            "type": "ARRAY",
-            "items": { "type": "STRING" }
+            "type": "array",
+            "items": { "type": "string" }
           },
-          "requires_human_approval": { "type": "BOOLEAN" }
+          "requires_human_approval": { "type": "boolean" }
         },
         "required": ["id", "linked_issue_id", "target_artifact", "change_type", "proposed_change", "rationale", "recheck_condition", "change_risk", "change_group_id", "risk_reason", "affected_areas", "requires_human_approval"]
       }
