@@ -1,60 +1,74 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Harness Review Result",
-  "type": "object",
-  "required": [
-    "issues",
-    "suggestions"
-  ],
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ReviewResult",
+  "type": "OBJECT",
   "properties": {
     "issues": {
-      "type": "array"
+      "type": "ARRAY",
+      "items": {
+        "type": "OBJECT",
+        "properties": {
+          "id": { "type": "STRING" },
+          "category": { "type": "STRING" },
+          "severity": { "type": "STRING", "enum": ["Critical", "Major", "Minor", "Suggestion"] },
+          "view": { "type": "STRING" },
+          "location": {
+            "type": "OBJECT",
+            "properties": {
+              "file": { "type": "STRING" },
+              "line_start": { "type": "INTEGER" },
+              "line_end": { "type": "INTEGER" },
+              "text_snippet": { "type": "STRING" }
+            },
+            "required": ["file", "line_start", "line_end", "text_snippet"]
+          },
+          "summary": { "type": "STRING" },
+          "reason": { "type": "STRING" },
+          "impact": { "type": "STRING" },
+          "recommendation": { "type": "STRING" },
+          "evidence": {
+            "type": "ARRAY",
+            "items": { "type": "STRING" }
+          },
+          "requirement_ids": {
+            "type": "ARRAY",
+            "items": { "type": "STRING" }
+          },
+          "related_issue_ids": {
+            "type": "ARRAY",
+            "items": { "type": "STRING" }
+          },
+          "recheck_condition": { "type": "STRING" }
+        },
+        "required": ["id", "category", "severity", "view", "location", "summary", "reason", "impact", "recommendation", "recheck_condition"]
+      }
     },
     "suggestions": {
-      "type": "array",
+      "type": "ARRAY",
       "items": {
-        "type": "object",
-        "required": [
-          "id",
-          "linked_issue_id",
-          "target_artifact",
-          "change_type",
-          "proposed_change",
-          "example",
-          "rationale",
-          "expected_effect",
-          "recheck_condition",
-          "change_risk",
-          "change_group_id",
-          "risk_reason",
-          "affected_areas",
-          "requires_human_approval"
-        ],
+        "type": "OBJECT",
         "properties": {
-          "change_risk": {
-            "enum": [
-              "auto_fix",
-              "approval_required",
-              "question_required"
-            ]
-          },
-          "change_group_id": {
-            "type": "string"
-          },
-          "risk_reason": {
-            "type": "string"
-          },
+          "id": { "type": "STRING" },
+          "linked_issue_id": { "type": "STRING" },
+          "target_artifact": { "type": "STRING" },
+          "change_type": { "type": "STRING" },
+          "proposed_change": { "type": "STRING" },
+          "example": { "type": "STRING" },
+          "rationale": { "type": "STRING" },
+          "expected_effect": { "type": "STRING" },
+          "recheck_condition": { "type": "STRING" },
+          "change_risk": { "type": "STRING", "enum": ["auto_fix", "approval_required", "question_required"] },
+          "change_group_id": { "type": "STRING" },
+          "risk_reason": { "type": "STRING" },
           "affected_areas": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+            "type": "ARRAY",
+            "items": { "type": "STRING" }
           },
-          "requires_human_approval": {
-            "type": "boolean"
-          }
-        }
+          "requires_human_approval": { "type": "BOOLEAN" }
+        },
+        "required": ["id", "linked_issue_id", "target_artifact", "change_type", "proposed_change", "rationale", "recheck_condition", "change_risk", "change_group_id", "risk_reason", "affected_areas", "requires_human_approval"]
       }
     }
-  }
+  },
+  "required": ["issues", "suggestions"]
 }
