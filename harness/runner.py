@@ -179,6 +179,36 @@ def path_record(path: Path, base: Path) -> dict[str, str]:
     return {"path": str(path.relative_to(base)), "sha256": sha256_file(path)}
 
 
+def get_revision_path(base_path: Path) -> Path:
+    if not base_path.exists():
+        return base_path
+    idx = 2
+    while True:
+        candidate = base_path.with_name(f"{base_path.stem}_v{idx}{base_path.suffix}")
+        if not candidate.exists():
+            return candidate
+        idx += 1
+
+
+def get_output_ref(manifest: dict[str, Any], key: str) -> dict[str, Any] | None:
+    val = manifest.get("outputs", {}).get(key)
+    if isinstance(val, list):
+        return val[-1] if val else None
+    return val
+
+
+def record_manifest_output(manifest: dict[str, Any], key: str, path_rec: dict[str, str]) -> None:
+    manifest.setdefault("outputs", {})
+    val = manifest["outputs"].get(key)
+    if isinstance(val, list):
+        val.append(path_rec)
+    elif isinstance(val, dict):
+        manifest["outputs"][key] = [val, path_rec]
+    else:
+        manifest["outputs"][key] = [path_rec]
+
+
+
 def source_files_from_criteria(criteria: dict[str, Any], requested_file: str | None) -> list[str]:
     if requested_file:
         return [requested_file]
@@ -653,15 +683,15 @@ def cmd_record_review(args: argparse.Namespace) -> None:
     outputs = rdir / "outputs"
     outputs.mkdir(exist_ok=True)
     targets = {
-        "review_result_json": outputs / "review_result.json",
-        "review_result": outputs / "review_result.md",
-        "fix_plan": outputs / "fix_plan.md",
+        "review_result_json": get_revision_path(outputs / "review_result.json"),
+        "review_result": get_revision_path(outputs / "review_result.md"),
+        "fix_plan": get_revision_path(outputs / "fix_plan.md"),
     }
     safe_copy2(review_json_src, targets["review_result_json"])
     safe_copy2(review_md_src, targets["review_result"])
     safe_copy2(fix_plan_src, targets["fix_plan"])
     for key, target in targets.items():
-        manifest["outputs"][key] = path_record(target, rdir)
+        record_manifest_output(manifest, key, path_record(target, rdir))
     manifest["status"] = "reviewed"
     write_manifest(rdir, manifest)
     print(f"[Harness] Review outputs recorded: {outputs}")
@@ -672,10 +702,12 @@ def cmd_prepare_fix(args: argparse.Namespace) -> None:
     run_id = resolve_run_id(args, "run_review")
     rdir = get_run_dir_or_bridge(run_id)
     manifest = read_manifest(rdir)
-    if "review_result_json" not in manifest.get("outputs", {}):
+    review_ref = get_output_ref(manifest, "review_result_json")
+    if not review_ref:
         raise SystemExit("[Error] Review must be recorded before prepare-fix.")
-    review_json = rdir / manifest["outputs"]["review_result_json"]["path"]
-    fix_plan_path = rdir / manifest.get("outputs", {}).get("fix_plan", {}).get("path", "outputs/fix_plan.md")
+    review_json = rdir / review_ref["path"]
+    fix_plan_ref = get_output_ref(manifest, "fix_plan")
+    fix_plan_path = rdir / (fix_plan_ref["path"] if fix_plan_ref else "outputs/fix_plan.md")
     review_data = json.loads(review_json.read_text(encoding="utf-8"))
     validate_review_data(review_data, allow_legacy_defaults=True)
     approved_only = bool(getattr(args, "approved_only", False))
@@ -720,7 +752,7 @@ def cmd_record_fix(args: argparse.Namespace) -> None:
 
     changed = get_git_diff_files()
     allowed_areas = ["docs_only"]
-    review_json_ref = manifest.get("outputs", {}).get("review_result_json")
+    review_json_ref = get_output_ref(manifest, "review_result_json")
     suggestions = []
     if review_json_ref:
         review_json_path = rdir / review_json_ref.get("path", "outputs/review_result.json")
@@ -760,14 +792,14 @@ def cmd_record_fix(args: argparse.Namespace) -> None:
     outputs = rdir / "outputs"
     outputs.mkdir(exist_ok=True)
     index = len(manifest.get("fixes", [])) + 1
-    json_target = outputs / f"fix_log_{index:02d}.json"
-    md_target = outputs / f"fix_log_{index:02d}.md"
+    json_target = get_revision_path(outputs / f"fix_log_{index:02d}.json")
+    md_target = get_revision_path(outputs / f"fix_log_{index:02d}.md")
     write_json(json_target, data)
     safe_copy2(fix_md_src, md_target)
     record = {"index": index, "created_at": now_iso(), "fix_log_json": path_record(json_target, rdir), "fix_log": path_record(md_target, rdir)}
     manifest.setdefault("fixes", []).append(record)
-    manifest.setdefault("outputs", {})[f"fix_log_{index:02d}_json"] = record["fix_log_json"]
-    manifest["outputs"][f"fix_log_{index:02d}"] = record["fix_log"]
+    record_manifest_output(manifest, f"fix_log_{index:02d}_json", record["fix_log_json"])
+    record_manifest_output(manifest, f"fix_log_{index:02d}", record["fix_log"])
     statuses = {item.get("status") for item in data.get("fixes", [])}
     manifest["status"] = "fix_recorded"
     if "approval_pending" in statuses or "question_pending" in statuses:
@@ -804,7 +836,8 @@ def cmd_prepare_recheck(args: argparse.Namespace) -> None:
     if not manifest.get("fixes") and manifest.get("run_type") != "legacy_review_bridge":
         raise SystemExit("[Error] Fix must be recorded before prepare-recheck. Run prepare-fix and record-fix first.")
     record_prompt(manifest, "rechecker")
-    review_json = rdir / manifest.get("outputs", {}).get("review_result_json", {}).get("path", "outputs/review_result.json")
+    review_ref = get_output_ref(manifest, "review_result_json")
+    review_json = rdir / (review_ref["path"] if review_ref else "outputs/review_result.json")
     if not review_json.exists():
         raise SystemExit(f"[Error] Review JSON not found: {review_json}")
     issues = json.loads(review_json.read_text(encoding="utf-8")).get("issues", [])
@@ -836,8 +869,8 @@ def cmd_prepare_recheck(args: argparse.Namespace) -> None:
     manifest["status"] = "recheck_prepared"
     write_manifest(rdir, manifest)
     print(f"[Harness] Recheck packet prepared: {packet}")
-
-
+ 
+ 
 def cmd_record_recheck(args: argparse.Namespace) -> None:
     run_id = resolve_run_id(args, "run_review")
     rdir = get_run_dir_or_bridge(run_id)
@@ -860,12 +893,12 @@ def cmd_record_recheck(args: argparse.Namespace) -> None:
                 result["status"] = "partially_resolved"
     outputs = rdir / "outputs"
     outputs.mkdir(exist_ok=True)
-    normalized_json = outputs / "recheck_result.json"
+    normalized_json = get_revision_path(outputs / "recheck_result.json")
     write_json(normalized_json, {"recheck_results": results})
-    recheck_md = outputs / "recheck_result.md"
+    recheck_md = get_revision_path(outputs / "recheck_result.md")
     safe_copy2(recheck_md_src, recheck_md)
-    manifest["outputs"]["recheck_result_json"] = path_record(normalized_json, rdir)
-    manifest["outputs"]["recheck_result"] = path_record(recheck_md, rdir)
+    record_manifest_output(manifest, "recheck_result_json", path_record(normalized_json, rdir))
+    record_manifest_output(manifest, "recheck_result", path_record(recheck_md, rdir))
     manifest["status"] = "rechecked"
     write_manifest(rdir, manifest)
     print(f"[Harness] Recheck outputs recorded: {outputs}")
