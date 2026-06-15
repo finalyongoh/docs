@@ -16,7 +16,10 @@ def extract_openapi_enums(content: str) -> dict[str, set[str]]:
                         if isinstance(prop_val, dict) and "enum" in prop_val and isinstance(prop_val["enum"], list):
                             enums[f"{parent_name}.{prop_name}"] = set(prop_val["enum"])
                 
-                new_parent = k if not parent_name else parent_name
+                if k == "properties":
+                    new_parent = parent_name
+                else:
+                    new_parent = f"{parent_name}.{k}" if parent_name else k
                 if isinstance(v, dict):
                     traverse(v, new_parent)
                 elif isinstance(v, list):
@@ -37,6 +40,10 @@ def extract_openapi_enums(content: str) -> dict[str, set[str]]:
     return enums
 
 def extract_sql_enums(content: str) -> dict[str, set[str]]:
+    # Strip single line comments
+    content = re.sub(r"--.*", "", content)
+    # Strip multi line comments
+    content = re.sub(r"/\*.*?\*/", "", content, flags=re.DOTALL)
     enums = {}
     matches = re.findall(r"(?i)create\s+type\s+(\w+)\s+as\s+enum\s*\(([^)]+)\)", content)
     for name, vals in matches:
@@ -183,29 +190,32 @@ def run_contract_static_check_from_yaml(
     for mapping in mappings:
         mapping_id = mapping.get("id")
         severity = mapping.get("severity", "Major")
-        sources = mapping.get("sources", {})
+        sources = mapping.get("sources") or {}
         
-        op_schema = sources.get("openapi", {}).get("schema", "")
-        op_vals = op_lower.get(op_schema.lower(), set())
+        op_schema = (sources.get("openapi") or {}).get("schema", "")
+        op_vals = op_lower.get(op_schema.lower(), set()) if op_schema else set()
         
-        sql_table = sources.get("sql", {}).get("table", "")
-        sql_column = sources.get("sql", {}).get("column", "")
+        sql_table = (sources.get("sql") or {}).get("table", "")
+        sql_column = (sources.get("sql") or {}).get("column", "")
         sql_key = f"{sql_table}.{sql_column}" if sql_table and sql_column else ""
-        sql_vals = sql_lower.get(sql_key.lower(), set())
+        sql_vals = sql_lower.get(sql_key.lower(), set()) if sql_key else set()
         
-        md_dtos = sources.get("markdown", {}).get("dto", [])
+        md_dtos = (sources.get("markdown") or {}).get("dto", []) or []
         md_vals = set()
         for dto in md_dtos:
-            md_vals.update(md_lower.get(dto.lower(), set()))
+            if dto:
+                md_vals.update(md_lower.get(dto.lower(), set()))
             
-        if op_vals != sql_vals or op_vals != md_vals or sql_vals != md_vals:
-            findings.append({
-                "id": mapping_id,
-                "severity": severity,
-                "openapi": sorted(list(op_vals)),
-                "sql": sorted(list(sql_vals)),
-                "markdown": sorted(list(md_vals))
-            })
+        compare_mode = (mapping.get("compare") or {}).get("enum_values", "exact")
+        if compare_mode == "exact":
+            if op_vals != sql_vals or op_vals != md_vals or sql_vals != md_vals:
+                findings.append({
+                    "id": mapping_id,
+                    "severity": severity,
+                    "openapi": sorted(list(op_vals)),
+                    "sql": sorted(list(sql_vals)),
+                    "markdown": sorted(list(md_vals))
+                })
             
     return findings
 

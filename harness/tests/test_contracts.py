@@ -33,7 +33,7 @@ class TestContracts(unittest.TestCase):
         """
         enums = extract_openapi_enums(yaml_content)
         self.assertEqual(enums.get("UserResponse.status"), {"ACTIVE", "INACTIVE"})
-        self.assertEqual(enums.get("UserResponse.sub_status"), {"YES", "NO"})
+        self.assertEqual(enums.get("UserResponse.sub_info.sub_status"), {"YES", "NO"})
 
     def test_extract_sql_enums(self):
         sql_content = "CREATE TYPE status_type AS ENUM ('PUBLIC', 'HIDDEN');"
@@ -99,6 +99,41 @@ class TestContracts(unittest.TestCase):
         md_enums = {"UserResponse.Status": {"PUBLIC", "HIDDEN"}}
         mismatches = compare_enums(open_enums, sql_enums, {"UserResponse.status": "users.status"}, md_enums)
         self.assertEqual(mismatches, {})
+
+    def test_extract_openapi_enums_deeply_nested(self):
+        yaml_content = """
+        components:
+          schemas:
+            UserResponse:
+              type: object
+              properties:
+                profile:
+                  type: object
+                  properties:
+                    status:
+                      type: string
+                      enum: [ACTIVE, INACTIVE]
+        """
+        enums = extract_openapi_enums(yaml_content)
+        self.assertEqual(enums.get("UserResponse.profile.status"), {"ACTIVE", "INACTIVE"})
+
+    def test_extract_sql_enums_with_comments(self):
+        sql_content = """
+        -- CREATE TYPE status_type AS ENUM ('PUBLIC', 'HIDDEN');
+        /*
+        CREATE TABLE users (
+            id uuid,
+            status varchar(30),
+            CONSTRAINT chk_users_status CHECK (status IN ('ACTIVE', 'INACTIVE'))
+        );
+        */
+        CREATE TYPE status_type_valid AS ENUM ('ACTIVE', 'INACTIVE');
+        """
+        enums = extract_sql_enums(sql_content)
+        self.assertNotIn("status_type", enums)
+        self.assertNotIn("users.status", enums)
+        self.assertEqual(enums.get("status_type_valid"), {"ACTIVE", "INACTIVE"})
+
 
 
 import tempfile
@@ -283,4 +318,40 @@ mappings:
             check_unresolved_static_findings(self.run_dir)
         except SystemExit:
             self.fail("check_unresolved_static_findings raised SystemExit unexpectedly on resolved mismatch")
+
+    def test_check_static_findings_tracked_normalized(self):
+        findings_json_path = self.run_dir / "outputs" / "static_findings.json"
+        findings_json_path.write_text(json.dumps({
+            "findings": [
+                {
+                    "id": "CommentResponse.status",
+                    "severity": "Major"
+                }
+            ]
+        }), encoding="utf-8")
+        
+        from harness.runner import check_static_findings_tracked
+        
+        issues_tracked = [
+            {"id": "issue_1", "summary": "CommentResponse status discrepancy check", "reason": "Reason"}
+        ]
+        try:
+            check_static_findings_tracked(self.run_dir, issues_tracked)
+        except SystemExit:
+            self.fail("check_static_findings_tracked failed on normalized match")
+
+    def test_parse_contract_mappings_defensive(self):
+        contracts_dir = self.test_dir / "harness" / "contracts"
+        contracts_dir.mkdir(parents=True, exist_ok=True)
+        yaml_path = contracts_dir / "contract_mappings_null.yaml"
+        yaml_path.write_text("""
+mappings:
+  - id: RepositoryDetailResponse.visibilityStatus
+    severity: Major
+    sources: null
+""", encoding="utf-8")
+        from harness.validators.contracts import run_contract_static_check_from_yaml
+        findings = run_contract_static_check_from_yaml("{}", "", "", str(yaml_path))
+        self.assertEqual(len(findings), 0)
+
 

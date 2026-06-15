@@ -454,19 +454,25 @@ def check_static_findings_tracked(rdir: Path, issues: list[dict]) -> None:
         print(f"[Harness] Warning: failed to parse static findings: {e}")
         return
 
+    def norm(s: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", s.lower())
+
     findings = findings_data.get("findings", [])
     for finding in findings:
         severity = finding.get("severity", "Major")
         if severity in {"Major", "Critical"}:
             finding_id = finding.get("id")
+            normalized_finding_id = norm(finding_id)
             tracked = False
             for issue in issues:
-                issue_id = str(issue.get("id", ""))
-                issue_summary = str(issue.get("summary", ""))
-                issue_reason = str(issue.get("reason", ""))
-                if (finding_id.lower() in issue_id.lower() or 
-                    finding_id.lower() in issue_summary.lower() or 
-                    finding_id.lower() in issue_reason.lower()):
+                issue_id = norm(str(issue.get("id", "")))
+                issue_summary = norm(str(issue.get("summary", "")))
+                issue_reason = norm(str(issue.get("reason", "")))
+                issue_recommendation = norm(str(issue.get("recommendation", "")))
+                if (normalized_finding_id in issue_id or 
+                    normalized_finding_id in issue_summary or 
+                    normalized_finding_id in issue_reason or
+                    normalized_finding_id in issue_recommendation):
                     tracked = True
                     break
             if not tracked:
