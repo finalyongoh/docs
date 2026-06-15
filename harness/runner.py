@@ -20,14 +20,14 @@ DEFAULT_ARTIFACTS = ["시스템정의서.md", "요구사항정의서.md", "유�
 PROMPT_FILES = {
     "reviewer": "reviewer_v1.md",
     "fix_suggester": "fix_suggester_v1.md",
-    "rechecker": "rechecker_v1.md",
+    "rechecker": "rechecker_v2.md",
     "criteria_improver": "criteria_improver_v1.md",
 }
 REVIEW_ISSUE_FIELDS = ["id", "category", "severity", "view", "location", "summary", "reason", "impact", "recommendation", "recheck_condition"]
 FIX_FIELDS = ["id", "linked_issue_id", "target_artifact", "change_type", "proposed_change", "example", "rationale", "expected_effect", "recheck_condition"]
 FIX_RISK_FIELDS = ["change_risk", "change_group_id", "risk_reason", "affected_areas", "requires_human_approval"]
 FIX_LOG_FIELDS = ["change_group_id", "suggestion_ids", "change_risk", "status", "affected_files", "rationale"]
-RECHECK_FIELDS = ["issue_id", "status", "recheck_condition", "finding", "rationale", "action_required"]
+RECHECK_FIELDS = ["issue_id", "status", "recheck_condition", "atomic_conditions", "finding", "rationale", "action_required"]
 VALID_CHANGE_RISKS = {"auto_fix", "approval_required", "question_required"}
 VALID_FIX_STATUSES = {"auto_applied", "approval_pending", "question_pending", "approved_applied", "skipped"}
 
@@ -790,6 +790,12 @@ def cmd_record_recheck(args: argparse.Namespace) -> None:
     validate_required(results, RECHECK_FIELDS, "recheck_results")
     for result in results:
         result["status"] = normalize_recheck_status(str(result.get("status", "")))
+        atomic_checks = result.get("atomic_conditions", [])
+        if atomic_checks:
+            all_passed = all(check.get("passed", False) for check in atomic_checks)
+            if not all_passed and result["status"] in {"resolved", "resolved_candidate"}:
+                print(f"[Harness] Override: issue '{result['issue_id']}' status downgraded to 'partially_resolved' because not all atomic conditions passed.")
+                result["status"] = "partially_resolved"
     outputs = rdir / "outputs"
     outputs.mkdir(exist_ok=True)
     normalized_json = outputs / "recheck_result.json"
@@ -801,6 +807,33 @@ def cmd_record_recheck(args: argparse.Namespace) -> None:
     manifest["status"] = "rechecked"
     write_manifest(rdir, manifest)
     print(f"[Harness] Recheck outputs recorded: {outputs}")
+
+    # Static Enum discrepancy check
+    openapi_file = artifact_root() / "openapi_draft.yaml"
+    sql_file = artifact_root() / "schema_draft.sql"
+    api_spec_file = artifact_root() / "API_SPEC.md"
+
+    if openapi_file.exists() and sql_file.exists() and api_spec_file.exists():
+        op_enums = extract_openapi_enums(openapi_file.read_text(encoding="utf-8"))
+        sql_enums = extract_sql_enums(sql_file.read_text(encoding="utf-8"))
+        md_enums = extract_markdown_enums(api_spec_file.read_text(encoding="utf-8"))
+
+        # Compare OpenAPI vs SQL vs MD
+        mappings = {
+            "RepositoryDetailResponse.visibilityStatus": "repositories.visibility_status",
+            "RiskSignalDto.severity": "risk_signals.severity",
+            "UserResponse.status": "users.status",
+            "CommentResponse.status": "comments.status",
+            "ReadStatusResponse.status": "read_statuses.status"
+        }
+        mismatches = compare_enums(op_enums, sql_enums, mappings, md_enums)
+        if mismatches:
+            print("[Harness] WARNING: Static Enum discrepancy found:")
+            for k, diff in mismatches.items():
+                print(f"  Concept '{k}':")
+                print(f"    OpenAPI:  {sorted(list(diff['openapi'])) if diff['openapi'] else '(missing)'}")
+                print(f"    SQL:      {sorted(list(diff['sql'])) if diff['sql'] else '(missing)'}")
+                print(f"    Markdown: {sorted(list(diff['markdown'])) if diff['markdown'] else '(missing)'}")
 
 
 def cmd_prepare_criteria(args: argparse.Namespace) -> None:

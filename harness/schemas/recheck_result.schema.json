@@ -1,13 +1,34 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Harness Recheck Result",
   "type": "object",
-  "required": [
-    "recheck_results"
-  ],
+  "required": ["recheck_results"],
   "properties": {
     "recheck_results": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "issue_id": { "type": "string" },
+          "status": { "type": "string", "enum": ["resolved", "partially_resolved", "unresolved", "new_issue", "pending", "resolved_candidate"] },
+          "recheck_condition": { "type": "string" },
+          "atomic_conditions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "condition": { "type": "string" },
+                "passed": { "type": "boolean" }
+              },
+              "required": ["condition", "passed"]
+            }
+          },
+          "finding": { "type": "string" },
+          "rationale": { "type": "string" },
+          "action_required": { "type": "string" }
+        },
+        "required": ["issue_id", "status", "recheck_condition", "atomic_conditions", "finding", "rationale", "action_required"]
+      }
     }
   }
 }
