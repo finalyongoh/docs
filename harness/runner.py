@@ -759,8 +759,8 @@ def calculate_fingerprint(issue: dict) -> str:
     elif isinstance(loc, str):
         file_path = loc
         
-    if " > " in file_path:
-        file_path = file_path.split(" > ")[0].strip()
+    if ">" in file_path:
+        file_path = file_path.split(">")[0].strip()
     file_path = file_path.strip()
     
     paths = [file_path]
@@ -772,6 +772,11 @@ def calculate_fingerprint(issue: dict) -> str:
         concept = issue.get("normalized_concept", "")
     normalized_concept = str(concept).strip().lower()
     
+    if not normalized_concept:
+        # unique fingerprint using original issue id
+        issue_id = issue.get("id", "")
+        return hashlib.sha256((rule_id + sorted_artifact_paths + issue_id).encode("utf-8")).hexdigest()
+        
     raw_str = f"{rule_id}{sorted_artifact_paths}{normalized_concept}"
     return hashlib.sha256(raw_str.encode("utf-8")).hexdigest()
 
@@ -825,6 +830,33 @@ def render_merged_review_md(run_id: str, issues: list[dict], suggestions: list[d
             lines.append(f"- **Recommendation**: {issue.get('recommendation')}")
             lines.append(f"- **Recheck Condition**: {issue.get('recheck_condition')}")
             lines.append("")
+
+    lines.append("## 2. Recommended Suggestions")
+    lines.append("")
+    if suggestions:
+        for sugg in suggestions:
+            lines.append(f"### [{sugg.get('id')}] for Issue {sugg.get('linked_issue_id')}")
+            lines.append(f"- **Target Artifact**: {sugg.get('target_artifact')}")
+            lines.append(f"- **Change Type**: {sugg.get('change_type')}")
+            lines.append(f"- **Change Risk**: {sugg.get('change_risk')} (Requires Approval: {sugg.get('requires_human_approval')})")
+            lines.append(f"- **Change Group ID**: {sugg.get('change_group_id')}")
+            lines.append(f"- **Risk Reason / Rationale**: {sugg.get('risk_reason') or sugg.get('rationale')}")
+            lines.append(f"- **Affected Areas**: {', '.join(sugg.get('affected_areas', []))}")
+            lines.append(f"- **Proposed Change**:")
+            lines.append("```")
+            lines.append(sugg.get("proposed_change", ""))
+            lines.append("```")
+            if sugg.get("example"):
+                lines.append(f"- **Example**:")
+                lines.append("```")
+                lines.append(sugg.get("example", ""))
+                lines.append("```")
+            lines.append(f"- **Expected Effect**: {sugg.get('expected_effect')}")
+            lines.append(f"- **Recheck Condition**: {sugg.get('recheck_condition')}")
+            lines.append("")
+    else:
+        lines.append("*No suggestions recorded.*")
+        lines.append("")
             
     return "\n".join(lines)
 
@@ -889,6 +921,12 @@ def cmd_merge_review(args: argparse.Namespace) -> None:
                 evidence = [evidence]
             merged_issue["evidence"] = list(dict.fromkeys(evidence))
             
+            # Combine requirement_ids
+            reqs = issue.get("requirement_ids") or []
+            if isinstance(reqs, str):
+                reqs = [reqs]
+            merged_issue["requirement_ids"] = list(dict.fromkeys(reqs))
+            
             fingerprint_to_issue[fp] = merged_issue
             merged_issues.append(merged_issue)
             if original_id:
@@ -904,6 +942,14 @@ def cmd_merge_review(args: argparse.Namespace) -> None:
             for ev in evidence:
                 if ev not in merged_issue["evidence"]:
                     merged_issue["evidence"].append(ev)
+                    
+            # Combine requirement_ids
+            reqs = issue.get("requirement_ids") or []
+            if isinstance(reqs, str):
+                reqs = [reqs]
+            for r in reqs:
+                if r not in merged_issue["requirement_ids"]:
+                    merged_issue["requirement_ids"].append(r)
                     
             original_id = issue.get("id")
             if original_id and original_id not in merged_issue["related_issue_ids"]:
@@ -931,8 +977,11 @@ def cmd_merge_review(args: argparse.Namespace) -> None:
     outputs_dir = rdir / "outputs"
     outputs_dir.mkdir(exist_ok=True)
     
-    review_json_target = get_revision_path(outputs_dir / "review_merged.json")
     review_data = {"issues": merged_issues, "suggestions": merged_suggestions}
+    # Quality Gate
+    validate_review_data(review_data)
+    
+    review_json_target = get_revision_path(outputs_dir / "review_merged.json")
     write_json(review_json_target, review_data)
     
     review_md_target = get_revision_path(outputs_dir / "review_merged.md")
@@ -1101,7 +1150,9 @@ def cmd_prepare_recheck(args: argparse.Namespace) -> None:
         raise SystemExit("[Error] Fix must be recorded before prepare-recheck. Run prepare-fix and record-fix first.")
     record_prompt(manifest, "rechecker")
     review_ref = get_output_ref(manifest, "review_merged_json") or get_output_ref(manifest, "review_result_json")
-    review_json = rdir / (review_ref["path"] if review_ref else "outputs/review_merged.json")
+    if not review_ref:
+        raise SystemExit("[Error] Review must be merged or recorded before preparing recheck.")
+    review_json = rdir / review_ref["path"]
     if not review_json.exists():
         raise SystemExit(f"[Error] Review JSON not found: {review_json}")
     issues = json.loads(review_json.read_text(encoding="utf-8")).get("issues", [])
