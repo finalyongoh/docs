@@ -296,19 +296,20 @@ def validate_review_data(data: dict[str, Any], allow_legacy_defaults: bool = Fal
     if allow_legacy_defaults:
         normalize_suggestion_risk_defaults(data)
         for item in data.get("issues", []):
-            loc = item.get("location")
-            if isinstance(loc, str):
-                loc = {
-                    "file": loc,
-                    "line_start": 1,
-                    "line_end": 1,
-                    "text_snippet": ""
-                }
-                item["location"] = loc
-            if "evidence" not in item:
-                item["evidence"] = []
-            if "recheck_condition" not in item:
-                item["recheck_condition"] = ""
+            if isinstance(item, dict):
+                loc = item.get("location")
+                if isinstance(loc, str):
+                    loc = {
+                        "file": loc,
+                        "line_start": 1,
+                        "line_end": 1,
+                        "text_snippet": ""
+                    }
+                    item["location"] = loc
+                if "evidence" not in item:
+                    item["evidence"] = []
+                if "recheck_condition" not in item:
+                    item["recheck_condition"] = ""
 
     # Load schema
     try:

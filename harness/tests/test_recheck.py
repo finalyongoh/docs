@@ -207,3 +207,10 @@ class TestRecheck(unittest.TestCase):
         }
         with self.assertRaises(SystemExit):
             validate_recheck_data(data4)
+
+        # 5. recheck_results is empty (minItems: 1 constraint)
+        data5 = {
+            "recheck_results": []
+        }
+        with self.assertRaises(SystemExit):
+            validate_recheck_data(data5)

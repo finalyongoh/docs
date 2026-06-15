@@ -288,6 +288,16 @@ class TestValidation(unittest.TestCase):
         # Should pass without raising exception
         validate_review_data(data)
 
+    def test_validate_review_data_legacy_non_dict_issue(self):
+        data = {
+            "issues": [
+                "not a dict"
+            ],
+            "suggestions": []
+        }
+        with self.assertRaises(SystemExit):
+            validate_review_data(data, allow_legacy_defaults=True)
+
 
 class TestDependencyGuard(unittest.TestCase):
     def test_jsonschema_import_failure(self):
