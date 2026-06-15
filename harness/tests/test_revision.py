@@ -296,3 +296,212 @@ class TestRevision(unittest.TestCase):
         self.assertFalse((outputs_dir / "review_product.md").exists())
         self.assertFalse((outputs_dir / "fix_plan_product.md").exists())
 
+    @patch("harness.runner.root_dir")
+    def test_merge_review_missing_recorded_pass(self, mock_root_dir):
+        mock_root_dir.return_value = self.dir_path
+        run_id = "run_merge_1"
+        rdir = self.dir_path / "harness" / "runs" / run_id
+        rdir.mkdir(parents=True)
+        
+        manifest_path = rdir / "manifest.json"
+        manifest_path.write_text(json.dumps({
+            "run_id": run_id,
+            "outputs": {},
+            "work_packets": {
+                "review_product": {"path": "work/review_packet_product.md", "sha256": "111"},
+                "review_contract": {"path": "work/review_packet_contract.md", "sha256": "222"}
+            },
+            "status": "review_prepared"
+        }), encoding="utf-8")
+        
+        # When only 1 of the expected passes is recorded, merge-review should fail
+        (rdir / "outputs").mkdir()
+        (rdir / "outputs" / "review_contract.json").write_text(json.dumps({"issues": [], "suggestions": []}), encoding="utf-8")
+        (rdir / "outputs" / "review_contract.md").write_text("contract", encoding="utf-8")
+        (rdir / "outputs" / "fix_plan_contract.md").write_text("plan", encoding="utf-8")
+        
+        manifest_path.write_text(json.dumps({
+            "run_id": run_id,
+            "outputs": {
+                "review_contract_json": {"path": "outputs/review_contract.json", "sha256": "333"}
+            },
+            "work_packets": {
+                "review_product": {"path": "work/review_packet_product.md", "sha256": "111"},
+                "review_contract": {"path": "work/review_packet_contract.md", "sha256": "222"}
+            },
+            "status": "contract_review_recorded"
+        }), encoding="utf-8")
+        
+        with self.assertRaises(SystemExit):
+            main(["merge-review", "--run-id", run_id])
+
+    @patch("harness.runner.root_dir")
+    def test_merge_review_success_and_downstream(self, mock_root_dir):
+        mock_root_dir.return_value = self.dir_path
+        run_id = "run_merge_2"
+        rdir = self.dir_path / "harness" / "runs" / run_id
+        rdir.mkdir(parents=True)
+        (rdir / "work").mkdir()
+        (rdir / "outputs").mkdir()
+        
+        # Create input files so prepare-fix doesn't complain
+        (rdir / "inputs").mkdir()
+        (rdir / "inputs" / "API_SPEC.md").write_text("API SPEC content", encoding="utf-8")
+        (self.dir_path / "artifacts" / "current").mkdir(parents=True, exist_ok=True)
+        (self.dir_path / "artifacts" / "current" / "API_SPEC.md").write_text("API SPEC content", encoding="utf-8")
+        
+        manifest_path = rdir / "manifest.json"
+        
+        # 1. Setup product pass results
+        product_issues = [
+            {
+                "id": "prod_issue_1",
+                "category": "문제",
+                "severity": "Major",
+                "view": "정합성",
+                "location": {
+                    "file": "API_SPEC.md",
+                    "line_start": 10,
+                    "line_end": 10,
+                    "text_snippet": "snippet1"
+                },
+                "summary": "Duplicate target_type in API SPEC",
+                "reason": "reason1",
+                "impact": "impact1",
+                "recommendation": "recommendation1",
+                "evidence": ["evidence_prod_1"],
+                "recheck_condition": "condition1",
+                "rule_id": "CONTRACT_ENUM_MISMATCH",
+                "concept": "ReportTargetType"
+            }
+        ]
+        product_suggestions = [
+            {
+                "id": "prod_fix_1",
+                "linked_issue_id": "prod_issue_1",
+                "target_artifact": "API_SPEC.md",
+                "change_type": "명확화",
+                "proposed_change": "proposed1",
+                "example": "example1",
+                "rationale": "rationale1",
+                "expected_effect": "effect1",
+                "recheck_condition": "condition1",
+                "change_risk": "auto_fix",
+                "change_group_id": "group_1",
+                "risk_reason": "reason1",
+                "affected_areas": ["docs_only"],
+                "requires_human_approval": False
+            }
+        ]
+        
+        (rdir / "outputs" / "review_product.json").write_text(json.dumps({"issues": product_issues, "suggestions": product_suggestions}), encoding="utf-8")
+        (rdir / "outputs" / "review_product.md").write_text("product report", encoding="utf-8")
+        (rdir / "outputs" / "fix_plan_product.md").write_text("product fix plan", encoding="utf-8")
+        
+        # 2. Setup contract pass results with duplicate issue
+        contract_issues = [
+            {
+                "id": "contract_issue_1",
+                "category": "문제",
+                "severity": "Major",
+                "view": "정합성",
+                "location": {
+                    "file": "API_SPEC.md",
+                    "line_start": 12,
+                    "line_end": 12,
+                    "text_snippet": "snippet2"
+                },
+                "summary": "Duplicate target_type in contract",
+                "reason": "reason2",
+                "impact": "impact2",
+                "recommendation": "recommendation2",
+                "evidence": ["evidence_contract_1"],
+                "recheck_condition": "condition1",
+                "rule_id": "CONTRACT_ENUM_MISMATCH",
+                "concept": "  ReportTargetType  " # extra space to test normalization
+            }
+        ]
+        contract_suggestions = [
+            {
+                "id": "contract_fix_1",
+                "linked_issue_id": "contract_issue_1",
+                "target_artifact": "openapi_draft.yaml",
+                "change_type": "명확화",
+                "proposed_change": "proposed2",
+                "example": "example2",
+                "rationale": "rationale2",
+                "expected_effect": "effect2",
+                "recheck_condition": "condition1",
+                "change_risk": "auto_fix",
+                "change_group_id": "group_1",
+                "risk_reason": "reason2",
+                "affected_areas": ["docs_only"],
+                "requires_human_approval": False
+            }
+        ]
+        
+        (rdir / "outputs" / "review_contract.json").write_text(json.dumps({"issues": contract_issues, "suggestions": contract_suggestions}), encoding="utf-8")
+        (rdir / "outputs" / "review_contract.md").write_text("contract report", encoding="utf-8")
+        (rdir / "outputs" / "fix_plan_contract.md").write_text("contract fix plan", encoding="utf-8")
+        
+        # Write manifest
+        manifest = {
+            "run_id": run_id,
+            "inputs": [
+                {"name": "API_SPEC.md", "source_path": "API_SPEC.md", "snapshot_path": "inputs/API_SPEC.md", "sha256": "abc"}
+            ],
+            "work_packets": {
+                "review_product": {"path": "work/review_packet_product.md", "sha256": "111"},
+                "review_contract": {"path": "work/review_packet_contract.md", "sha256": "222"}
+            },
+            "outputs": {
+                "review_product_json": {"path": "outputs/review_product.json", "sha256": "prod_json_hash"},
+                "review_product": {"path": "outputs/review_product.md", "sha256": "prod_md_hash"},
+                "fix_plan_product": {"path": "outputs/fix_plan_product.md", "sha256": "prod_plan_hash"},
+                "review_contract_json": {"path": "outputs/review_contract.json", "sha256": "contract_json_hash"},
+                "review_contract": {"path": "outputs/review_contract.md", "sha256": "contract_md_hash"},
+                "fix_plan_contract": {"path": "outputs/fix_plan_contract.md", "sha256": "contract_plan_hash"}
+            },
+            "status": "contract_review_recorded"
+        }
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        
+        # Run merge-review
+        main(["merge-review", "--run-id", run_id])
+        
+        # Verify outputs
+        self.assertTrue((rdir / "outputs" / "review_merged.json").exists())
+        self.assertTrue((rdir / "outputs" / "review_merged.md").exists())
+        self.assertTrue((rdir / "outputs" / "fix_plan_merged.md").exists())
+        
+        # Verify manifest update
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["status"], "review_merged")
+        self.assertIn("review_merged_json", manifest["outputs"])
+        self.assertIn("review_merged", manifest["outputs"])
+        self.assertIn("fix_plan_merged", manifest["outputs"])
+        
+        # Check merged json contents
+        merged_data = json.loads((rdir / "outputs" / "review_merged.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(merged_data["issues"]), 1) # merged into 1 duplicate issue
+        self.assertEqual(len(merged_data["suggestions"]), 2)
+        
+        merged_issue = merged_data["issues"][0]
+        # Check detected_by
+        self.assertCountEqual(merged_issue["detected_by"], ["product", "contract"])
+        # Check evidence union
+        self.assertCountEqual(merged_issue["evidence"], ["evidence_prod_1", "evidence_contract_1"])
+        # Check related_issue_ids
+        self.assertCountEqual(merged_issue["related_issue_ids"], ["prod_issue_1", "contract_issue_1"])
+        
+        # Verify suggestion links are updated to point to the merged issue ID
+        # Since they merged, the primary ID is "prod_issue_1"
+        self.assertEqual(merged_data["suggestions"][0]["linked_issue_id"], "prod_issue_1")
+        self.assertEqual(merged_data["suggestions"][1]["linked_issue_id"], "prod_issue_1")
+        
+        # Verify downstream commands (e.g. prepare-fix) read from review_merged_json
+        main(["prepare-fix", "--run-id", run_id])
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["status"], "fix_prepared")
+        self.assertIn("fix", manifest["work_packets"])
+

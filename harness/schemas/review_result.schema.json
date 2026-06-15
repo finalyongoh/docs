@@ -41,7 +41,15 @@
             "type": "array",
             "items": { "type": "string" }
           },
-          "recheck_condition": { "type": "string" }
+          "recheck_condition": { "type": "string" },
+          "rule_id": { "type": "string" },
+          "concept": { "type": "string" },
+          "normalized_concept": { "type": "string" },
+          "fingerprint": { "type": "string" },
+          "detected_by": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
         },
         "required": ["id", "category", "severity", "view", "location", "summary", "reason", "impact", "recommendation", "evidence", "recheck_condition"]
       }

@@ -747,16 +747,230 @@ def cmd_record_review(args: argparse.Namespace) -> None:
     print(f"[Harness] Review outputs recorded: {outputs}")
 
 
+def calculate_fingerprint(issue: dict) -> str:
+    rule_id = issue.get("rule_id", "")
+    if not rule_id:
+        rule_id = issue.get("category", "")
+        
+    file_path = ""
+    loc = issue.get("location", {})
+    if isinstance(loc, dict):
+        file_path = loc.get("file", "")
+    elif isinstance(loc, str):
+        file_path = loc
+        
+    if " > " in file_path:
+        file_path = file_path.split(" > ")[0].strip()
+    file_path = file_path.strip()
+    
+    paths = [file_path]
+    paths.sort()
+    sorted_artifact_paths = "".join(paths)
+    
+    concept = issue.get("concept", "")
+    if not concept:
+        concept = issue.get("normalized_concept", "")
+    normalized_concept = str(concept).strip().lower()
+    
+    raw_str = f"{rule_id}{sorted_artifact_paths}{normalized_concept}"
+    return hashlib.sha256(raw_str.encode("utf-8")).hexdigest()
+
+
+def render_merged_review_md(run_id: str, issues: list[dict], suggestions: list[dict], passes: list[str]) -> str:
+    lines = []
+    lines.append(f"# Consolidated Review Results: {run_id}")
+    lines.append("")
+    lines.append(f"- **Merged Passes**: {', '.join(passes)}")
+    lines.append(f"- **Total Issues**: {len(issues)}")
+    lines.append(f"- **Total Suggestions**: {len(suggestions)}")
+    lines.append("")
+    lines.append("## 1. Issues Summary")
+    lines.append("")
+    
+    critical_major = [i for i in issues if i.get("severity") in ["Critical", "Major"]]
+    minor_sugg = [i for i in issues if i.get("severity") in ["Minor", "Suggestion"]]
+    
+    if critical_major:
+        lines.append("### Core Issues (Critical / Major)")
+        for issue in critical_major:
+            lines.append(f"#### [{issue.get('id')}] {issue.get('summary')}")
+            lines.append(f"- **Severity**: {issue.get('severity')}")
+            lines.append(f"- **View**: {issue.get('view')}")
+            lines.append(f"- **Detected By**: {', '.join(issue.get('detected_by', []))}")
+            location = issue.get("location", {})
+            if isinstance(location, dict):
+                lines.append(f"- **Location**: {location.get('file')} (L{location.get('line_start')}-{location.get('line_end')})")
+            else:
+                lines.append(f"- **Location**: {location}")
+            lines.append(f"- **Reason**: {issue.get('reason')}")
+            lines.append(f"- **Impact**: {issue.get('impact')}")
+            lines.append(f"- **Recommendation**: {issue.get('recommendation')}")
+            lines.append(f"- **Recheck Condition**: {issue.get('recheck_condition')}")
+            lines.append("")
+            
+    if minor_sugg:
+        lines.append("### Recommended Fixes (Minor / Suggestion)")
+        for issue in minor_sugg:
+            lines.append(f"#### [{issue.get('id')}] {issue.get('summary')}")
+            lines.append(f"- **Severity**: {issue.get('severity')}")
+            lines.append(f"- **View**: {issue.get('view')}")
+            lines.append(f"- **Detected By**: {', '.join(issue.get('detected_by', []))}")
+            location = issue.get("location", {})
+            if isinstance(location, dict):
+                lines.append(f"- **Location**: {location.get('file')} (L{location.get('line_start')}-{location.get('line_end')})")
+            else:
+                lines.append(f"- **Location**: {location}")
+            lines.append(f"- **Reason**: {issue.get('reason')}")
+            lines.append(f"- **Impact**: {issue.get('impact')}")
+            lines.append(f"- **Recommendation**: {issue.get('recommendation')}")
+            lines.append(f"- **Recheck Condition**: {issue.get('recheck_condition')}")
+            lines.append("")
+            
+    return "\n".join(lines)
+
+
+def cmd_merge_review(args: argparse.Namespace) -> None:
+    ensure_dirs()
+    run_id = resolve_run_id(args, "run_review")
+    rdir = get_run_dir_or_bridge(run_id)
+    manifest = read_manifest(rdir)
+    
+    work_packets = manifest.get("work_packets", {})
+    expected_passes = []
+    for wp_key in work_packets:
+        if wp_key.startswith("review_"):
+            pass_name = wp_key[len("review_"):]
+            expected_passes.append(pass_name)
+            
+    if not expected_passes:
+        raise SystemExit("[Error] No review passes were prepared in work_packets.")
+        
+    outputs = manifest.get("outputs", {})
+    missing_passes = []
+    for pass_name in expected_passes:
+        json_key = f"review_{pass_name}_json"
+        if json_key not in outputs:
+            missing_passes.append(pass_name)
+            
+    if missing_passes:
+        raise SystemExit(f"[Error] Missing recorded review passes: {', '.join(missing_passes)}")
+        
+    all_issues = []
+    all_suggestions = []
+    for pass_name in expected_passes:
+        ref = get_output_ref(manifest, f"review_{pass_name}_json")
+        pass_json_path = rdir / ref["path"]
+        pass_data = json.loads(pass_json_path.read_text(encoding="utf-8"))
+        
+        for issue in pass_data.get("issues", []):
+            issue["_pass_name"] = pass_name
+            all_issues.append(issue)
+            
+        for suggestion in pass_data.get("suggestions", []):
+            all_suggestions.append(suggestion)
+
+    merged_issues = []
+    fingerprint_to_issue = {}
+    issue_id_mapping = {}
+    
+    for issue in all_issues:
+        fp = calculate_fingerprint(issue)
+        issue["fingerprint"] = fp
+        pass_name = issue.pop("_pass_name", "unknown")
+        
+        if fp not in fingerprint_to_issue:
+            merged_issue = dict(issue)
+            merged_issue["detected_by"] = [pass_name]
+            original_id = issue.get("id")
+            merged_issue["related_issue_ids"] = [original_id] if original_id else []
+            
+            evidence = issue.get("evidence", [])
+            if isinstance(evidence, str):
+                evidence = [evidence]
+            merged_issue["evidence"] = list(dict.fromkeys(evidence))
+            
+            fingerprint_to_issue[fp] = merged_issue
+            merged_issues.append(merged_issue)
+            if original_id:
+                issue_id_mapping[original_id] = merged_issue["id"]
+        else:
+            merged_issue = fingerprint_to_issue[fp]
+            if pass_name not in merged_issue["detected_by"]:
+                merged_issue["detected_by"].append(pass_name)
+                
+            evidence = issue.get("evidence", [])
+            if isinstance(evidence, str):
+                evidence = [evidence]
+            for ev in evidence:
+                if ev not in merged_issue["evidence"]:
+                    merged_issue["evidence"].append(ev)
+                    
+            original_id = issue.get("id")
+            if original_id and original_id not in merged_issue["related_issue_ids"]:
+                merged_issue["related_issue_ids"].append(original_id)
+                
+            if original_id:
+                issue_id_mapping[original_id] = merged_issue["id"]
+
+    merged_suggestions = []
+    seen_suggestion_ids = set()
+    for sugg in all_suggestions:
+        sugg_copy = dict(sugg)
+        old_linked_id = sugg_copy.get("linked_issue_id")
+        if old_linked_id in issue_id_mapping:
+            sugg_copy["linked_issue_id"] = issue_id_mapping[old_linked_id]
+            
+        sugg_id = sugg_copy.get("id")
+        if sugg_id:
+            if sugg_id not in seen_suggestion_ids:
+                seen_suggestion_ids.add(sugg_id)
+                merged_suggestions.append(sugg_copy)
+        else:
+            merged_suggestions.append(sugg_copy)
+            
+    outputs_dir = rdir / "outputs"
+    outputs_dir.mkdir(exist_ok=True)
+    
+    review_json_target = get_revision_path(outputs_dir / "review_merged.json")
+    review_data = {"issues": merged_issues, "suggestions": merged_suggestions}
+    write_json(review_json_target, review_data)
+    
+    review_md_target = get_revision_path(outputs_dir / "review_merged.md")
+    md_content = render_merged_review_md(run_id, merged_issues, merged_suggestions, expected_passes)
+    review_md_target.write_text(md_content, encoding="utf-8")
+    
+    fix_plans = []
+    for pass_name in expected_passes:
+        plan_ref = get_output_ref(manifest, f"fix_plan_{pass_name}")
+        if plan_ref:
+            plan_path = rdir / plan_ref["path"]
+            if plan_path.exists():
+                content = plan_path.read_text(encoding="utf-8")
+                fix_plans.append(f"## Fix Plan for {pass_name} Pass\n\n{content}")
+    
+    merged_fix_plan = "\n\n".join(fix_plans)
+    fix_plan_merged_target = get_revision_path(outputs_dir / "fix_plan_merged.md")
+    fix_plan_merged_target.write_text(merged_fix_plan, encoding="utf-8")
+    
+    record_manifest_output(manifest, "review_merged_json", path_record(review_json_target, rdir))
+    record_manifest_output(manifest, "review_merged", path_record(review_md_target, rdir))
+    record_manifest_output(manifest, "fix_plan_merged", path_record(fix_plan_merged_target, rdir))
+    
+    manifest["status"] = "review_merged"
+    write_manifest(rdir, manifest)
+    print(f"[Harness] Merged review outputs recorded: {outputs_dir}")
+
+
 def cmd_prepare_fix(args: argparse.Namespace) -> None:
     ensure_dirs()
     run_id = resolve_run_id(args, "run_review")
     rdir = get_run_dir_or_bridge(run_id)
     manifest = read_manifest(rdir)
-    review_ref = get_output_ref(manifest, "review_result_json")
+    review_ref = get_output_ref(manifest, "review_merged_json") or get_output_ref(manifest, "review_result_json")
     if not review_ref:
-        raise SystemExit("[Error] Review must be recorded before prepare-fix.")
+        raise SystemExit("[Error] Review must be recorded and merged before prepare-fix.")
     review_json = rdir / review_ref["path"]
-    fix_plan_ref = get_output_ref(manifest, "fix_plan")
+    fix_plan_ref = get_output_ref(manifest, "fix_plan_merged") or get_output_ref(manifest, "fix_plan")
     fix_plan_path = rdir / (fix_plan_ref["path"] if fix_plan_ref else "outputs/fix_plan.md")
     review_data = json.loads(review_json.read_text(encoding="utf-8"))
     validate_review_data(review_data, allow_legacy_defaults=True)
@@ -802,7 +1016,7 @@ def cmd_record_fix(args: argparse.Namespace) -> None:
 
     changed = get_git_diff_files()
     allowed_areas = ["docs_only"]
-    review_json_ref = get_output_ref(manifest, "review_result_json")
+    review_json_ref = get_output_ref(manifest, "review_merged_json") or get_output_ref(manifest, "review_result_json")
     suggestions = []
     if review_json_ref:
         review_json_path = rdir / review_json_ref.get("path", "outputs/review_result.json")
@@ -886,8 +1100,8 @@ def cmd_prepare_recheck(args: argparse.Namespace) -> None:
     if not manifest.get("fixes") and manifest.get("run_type") != "legacy_review_bridge":
         raise SystemExit("[Error] Fix must be recorded before prepare-recheck. Run prepare-fix and record-fix first.")
     record_prompt(manifest, "rechecker")
-    review_ref = get_output_ref(manifest, "review_result_json")
-    review_json = rdir / (review_ref["path"] if review_ref else "outputs/review_result.json")
+    review_ref = get_output_ref(manifest, "review_merged_json") or get_output_ref(manifest, "review_result_json")
+    review_json = rdir / (review_ref["path"] if review_ref else "outputs/review_merged.json")
     if not review_json.exists():
         raise SystemExit(f"[Error] Review JSON not found: {review_json}")
     issues = json.loads(review_json.read_text(encoding="utf-8")).get("issues", [])
@@ -1196,6 +1410,11 @@ def build_parser() -> argparse.ArgumentParser:
     provider.add_argument("--api-key")
     provider.add_argument("--model", default="gemini-1.5-flash")
     provider.add_argument("--json", action="store_true")
+
+    merge_review = subparsers.add_parser("merge-review", help="Merge multiple recorded review passes")
+    merge_review.add_argument("--run-id")
+    merge_review.add_argument("--review-id", help="Legacy alias for --run-id")
+
     return parser
 
 
@@ -1213,6 +1432,8 @@ def main(argv: list[str] | None = None) -> None:
         cmd_prepare_review(args)
     elif args.command == "record-review":
         cmd_record_review(args)
+    elif args.command == "merge-review":
+        cmd_merge_review(args)
     elif args.command == "prepare-fix":
         args.approved_only = False
         cmd_prepare_fix(args)
