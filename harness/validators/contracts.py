@@ -27,7 +27,7 @@ def extract_sql_enums(content: str) -> dict[str, set[str]]:
         val_set = {v.strip().strip("'").strip('"') for v in vals.split(",")}
         enums[name] = val_set
     
-    check_matches = re.findall(r"(?i)check\s*\(\s*(\w+)\s+in\s*\(([^)]+)\)\)", content)
+    check_matches = re.findall(r"(?i)check\s*\(\s*(\w+)\s+in\s*\(([^)]+)\)\s*\)", content)
     for col, vals in check_matches:
         val_set = {v.strip().strip("'").strip('"') for v in vals.split(",")}
         enums[col] = val_set
@@ -56,16 +56,39 @@ def extract_markdown_enums(content: str) -> dict[str, set[str]]:
             enums[field_name] = vals
     return enums
 
-def compare_enums(src_enums: dict[str, set[str]], target_enums: dict[str, set[str]], mappings: dict[str, str]) -> dict[str, dict]:
+def compare_enums(
+    op_enums: dict[str, set[str]],
+    sql_enums: dict[str, set[str]],
+    mappings: dict[str, str],
+    md_enums: dict[str, set[str]] = None
+) -> dict[str, dict]:
     mismatches = {}
-    for src_key, target_key in mappings.items():
-        src_vals = src_enums.get(src_key, set())
-        target_vals = target_enums.get(target_key, set())
-        if src_vals and target_vals and src_vals != target_vals:
-            mismatches[src_key] = {
-                "src_key": src_key,
-                "target_key": target_key,
-                "src_only": src_vals - target_vals,
-                "target_only": target_vals - src_vals
-            }
+    for op_key, sql_key in mappings.items():
+        op_vals = op_enums.get(op_key, set())
+        sql_vals = sql_enums.get(sql_key, set())
+        
+        if md_enums is None:
+            # Two-way comparison: OpenAPI vs SQL
+            if op_vals != sql_vals:
+                mismatches[op_key] = {
+                    "op_key": op_key,
+                    "sql_key": sql_key,
+                    "openapi": op_vals,
+                    "sql": sql_vals,
+                    "markdown": set()
+                }
+        else:
+            # Three-way comparison: OpenAPI vs SQL vs Markdown
+            md_vals = md_enums.get(op_key, set())
+            if not md_vals:
+                md_vals = md_enums.get(op_key.lower(), set())
+                
+            if op_vals != sql_vals or op_vals != md_vals or sql_vals != md_vals:
+                mismatches[op_key] = {
+                    "op_key": op_key,
+                    "sql_key": sql_key,
+                    "openapi": op_vals,
+                    "sql": sql_vals,
+                    "markdown": md_vals
+                }
     return mismatches

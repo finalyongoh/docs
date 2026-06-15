@@ -569,11 +569,14 @@ def cmd_prepare_review(args: argparse.Namespace) -> None:
 
         # Compare OpenAPI vs SQL vs MD
         mappings = {"visibilityStatus": "visibility_status", "severity": "severity", "status": "status"}
-        mismatches = compare_enums(op_enums, sql_enums, mappings)
+        mismatches = compare_enums(op_enums, sql_enums, mappings, md_enums)
         if mismatches:
             print("[Harness] WARNING: Static Enum discrepancy found:")
             for k, diff in mismatches.items():
-                print(f"  Concept '{k}': OpenAPI only: {diff['src_only']}, SQL only: {diff['target_only']}")
+                print(f"  Concept '{k}':")
+                print(f"    OpenAPI:  {sorted(list(diff['openapi'])) if diff['openapi'] else '(missing)'}")
+                print(f"    SQL:      {sorted(list(diff['sql'])) if diff['sql'] else '(missing)'}")
+                print(f"    Markdown: {sorted(list(diff['markdown'])) if diff['markdown'] else '(missing)'}")
 
     print(f"[Harness] Review packet prepared: {packet}")
 
