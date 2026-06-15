@@ -438,7 +438,7 @@ CREATE TABLE reports (
     updated_at timestamptz NOT NULL DEFAULT now(),
 
     CONSTRAINT chk_reports_target_type CHECK (target_type IN (
-        'POST', 'COMMENT', 'ANALYSIS', 'REPOSITORY_CARD', 'USER', 'SYSTEM'
+        'FREE_POST', 'REPOSITORY_POST', 'COMMENT', 'ANALYSIS', 'REPOSITORY_CARD', 'USER', 'SYSTEM'
     )),
     CONSTRAINT chk_reports_reason_type CHECK (reason_type IN (
         'SPAM',

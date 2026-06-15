@@ -706,7 +706,7 @@
 | `description` | string | true | 설명 | |
 | `primaryLanguage` | string | true | 주요 언어 | |
 | `topics` | string[] | false | topic 목록 | |
-| `agentType` | enum | true | MCP, Skill, Eval, ToolUse, Framework, Other | |
+| `agentType` | enum | true | MCP, Skill, Eval, ToolUse, Framework, Other, Unknown | |
 | `starsTotal` | integer | false | 전체 star 수 | |
 | `forksTotal` | integer | false | 전체 fork 수 | |
 | `stars7d` | integer | true | 최근 7일 star 증가량 | `[추정]` |
@@ -729,7 +729,7 @@
 | `description` | string | true | 설명 | |
 | `primaryLanguage` | string | true | 주요 언어 | |
 | `topics` | string[] | false | topic 목록 | |
-| `visibilityStatus` | enum | false | PUBLIC, HIDDEN | |
+| `visibilityStatus` | enum | false | VISIBLE, HIDDEN, EXCLUDED | |
 | `latestSnapshot` | object | true | 최신 메트릭 snapshot | |
 | `summary` | RepositorySummaryResponse | true | 최신 Summary | include 정책 `[확인 필요]` |
 | `analysis` | RepositoryAnalysisResponse | true | 최신 Analysis | include 정책 `[확인 필요]` |
@@ -764,7 +764,7 @@
 | `snapshotId` | string | false | 기준 snapshot ID | |
 | `status` | enum | false | queued, running, completed, insufficient_evidence, uncertain_classification, failed, reanalysis_needed | |
 | `statusReason` | string | true | 상태 이유 | |
-| `agentType` | enum | true | MCP, Skill, Eval, ToolUse, Framework, Other | |
+| `agentType` | enum | true | MCP, Skill, Eval, ToolUse, Framework, Other, Unknown | |
 | `techStackSummary` | LocalizedText | true | 기술 스택 요약 | |
 | `claims` | AnalysisClaimDto[] | false | README Claim 목록 | |
 | `evidenceSignals` | EvidenceSignalDto[] | false | 구현 근거 신호 | |
@@ -798,10 +798,31 @@
 |---|---|---:|---|---|
 | `riskId` | string | false | Risk ID | |
 | `riskType` | enum | false | MAINTENANCE, DEPRECATED, LOW_ACTIVITY, MISSING_README, UNCLEAR_LICENSE, OTHER | `[추정]` |
-| `severity` | enum | false | low, medium, high, unknown | |
+| `severity` | enum | false | Critical, Major, Minor, Suggestion | |
 | `summary` | LocalizedText | false | Risk 후보 요약 | |
 | `evidencePath` | string | true | 근거 경로 | |
 | `confidence` | number | true | 신뢰도 | 0~1 |
+
+### RepositoryCompareRequest
+| 필드명 | 타입 | nullable | 설명 | 비고 |
+|---|---|---:|---|---|
+| `repositoryIds` | string[] | false | 비교 대상 Repository ID 목록 (최대 2개) | |
+
+### RepositoryCompareResponse
+| 필드명 | 타입 | nullable | 설명 | 비고 |
+|---|---|---:|---|---|
+| `items` | RepositoryCompareItem[] | false | 비교 대상 레포지토리들의 정보 목록 | |
+
+### RepositoryCompareItem
+| 필드명 | 타입 | nullable | 설명 | 비고 |
+|---|---|---:|---|---|
+| `repositoryId` | string | false | 내부 Repository ID | |
+| `fullName` | string | false | owner/repo | |
+| `agentType` | enum | true | MCP, Skill, Eval, ToolUse, Framework, Other, Unknown | |
+| `claims` | string[] | false | README Claim 목록 | |
+| `evidenceSignals` | string[] | false | 구현 근거 신호 목록 | |
+| `riskSignals` | string[] | false | Risk 후보 신호 목록 | |
+| `communitySummary` | string | true | 커뮤니티 피드백 요약 | |
 
 ### TrendBucketResponse
 | 필드명 | 타입 | nullable | 설명 | 비고 |
@@ -970,7 +991,7 @@
 | `jobId` | string | false | Job ID | |
 | `jobType` | enum | false | COLLECT, SUMMARY, ANALYSIS, REPORT, REANALYSIS | |
 | `targetId` | string | true | 대상 Repository/Report ID | |
-| `status` | enum | false | QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED | |
+| `status` | enum | false | QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED, PARTIAL_SUCCESS | |
 | `requestedBy` | string | true | 요청 사용자/Admin ID | |
 | `reason` | string | true | 요청 사유 | |
 | `startedAt` | datetime | true | 시작 시각 | |

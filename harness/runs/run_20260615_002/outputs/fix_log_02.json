@@ -1,0 +1,32 @@
+{
+  "fixes": [
+    {
+      "change_group_id": "group_report_target_type_refactoring",
+      "suggestion_ids": [
+        "fix_001"
+      ],
+      "change_risk": "approval_required",
+      "status": "approved_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/schema_draft.sql",
+          "before_sha256": "n/a",
+          "after_sha256": "b4128291b29250e1b4a9067dd89b0aaca3783d3c6254759737690594a2a49a68"
+        },
+        {
+          "path": "artifacts/current/openapi_draft.yaml",
+          "before_sha256": "n/a",
+          "after_sha256": "47828db18126d0a61fce602546d7696ae2f087b92d26f81b216a62ed3afda71b"
+        },
+        {
+          "path": "artifacts/current/DB_SCHEMA.md",
+          "before_sha256": "n/a",
+          "after_sha256": "66a47e5d681ffb9853f35d6bbd814d92ce6b13f790d8d0bdcf4eb62e1da6c61a"
+        }
+      ],
+      "rationale": "reports target_type enum에서 POST를 FREE_POST, REPOSITORY_POST로 세분화. 자유게시판과 레포지토리 토론 게시판이 물리적으로 분리되어 있으므로 신고 대상 구분이 필요함. 승인 후 적용.",
+      "approval_summary": "승인됨: reports target_type을 FREE_POST, REPOSITORY_POST로 세분화. 자유게시판과 레포지토리 토론 게시판이 물리적으로 분리되어 있으므로 신고 대상 구분이 필요함.",
+      "questions": []
+    }
+  ]
+}

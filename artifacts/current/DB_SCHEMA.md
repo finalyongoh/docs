@@ -609,7 +609,7 @@ MVP에서는 **PostgreSQL enum 타입보다 check constraint를 우선 권장**�
 | notification_type | RELEASE, STAR_SURGE, REANALYSIS_COMPLETED, SYSTEM | notifications.type |
 | reaction_target_type | FREE_POST, REPOSITORY_POST, COMMENT | reactions.target_type |
 | reaction_type | LIKE, HELPFUL, TRIED, INSIGHTFUL | reactions.reaction_type |
-| report_target_type | POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM | reports.target_type |
+| report_target_type | FREE_POST, REPOSITORY_POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM | reports.target_type |
 | report_status | PENDING, REVIEWING, RESOLVED, REJECTED | reports.status |
 | job_status | QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED, PARTIAL_SUCCESS | collection_jobs.status |
 | job_type | COLLECT, SUMMARY, ANALYSIS, REPORT, REANALYSIS | collection_jobs.job_type |

@@ -1091,7 +1091,7 @@ components:
       enum: [trending, active, new, popular, community]
     ReportTargetType:
       type: string
-      enum: [POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM]
+      enum: [FREE_POST, REPOSITORY_POST, COMMENT, ANALYSIS, REPOSITORY_CARD, USER, SYSTEM]
     ReportReasonType:
       type: string
       enum: [ABUSE, SPAM, OFF_TOPIC, ANALYSIS_ERROR, EVIDENCE_SUGGESTION, OTHER]
@@ -1731,7 +1731,31 @@ components:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/RepositoryDetailResponse'
+            $ref: '#/components/schemas/RepositoryCompareItem'
+    RepositoryCompareItem:
+      type: object
+      properties:
+        repositoryId:
+          type: string
+        fullName:
+          type: string
+        agentType:
+          $ref: '#/components/schemas/AgentType'
+        claims:
+          type: array
+          items:
+            type: string
+        evidenceSignals:
+          type: array
+          items:
+            type: string
+        riskSignals:
+          type: array
+          items:
+            type: string
+        communitySummary:
+          type: string
+          nullable: true
     RepositorySuggestRequest:
       type: object
       required: [repositoryUrl]
