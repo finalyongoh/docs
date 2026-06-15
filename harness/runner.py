@@ -719,33 +719,43 @@ def cmd_record_fix(args: argparse.Namespace) -> None:
     validate_fix_log(data)
 
     changed = get_git_diff_files()
+    allowed_areas = ["docs_only"]
+    review_json_ref = manifest.get("outputs", {}).get("review_result_json")
+    suggestions = []
+    if review_json_ref:
+        review_json_path = rdir / review_json_ref.get("path", "outputs/review_result.json")
+        if review_json_path.exists():
+            try:
+                review_data = json.loads(review_json_path.read_text(encoding="utf-8"))
+                suggestions = review_data.get("suggestions", [])
+            except Exception:
+                pass
+
+    # Always allow areas belonging to auto_fix suggestions
+    for sugg in suggestions:
+        if sugg.get("change_risk") == "auto_fix":
+            for area in sugg.get("affected_areas", []):
+                if area not in allowed_areas:
+                    allowed_areas.append(area)
+
     decision_path = rdir / "human_decision.json"
     if decision_path.exists():
-        decision_data = json.loads(decision_path.read_text(encoding="utf-8"))
-        allowed_areas = ["docs_only"]
-        review_json_ref = manifest.get("outputs", {}).get("review_result_json")
-        suggestions = []
-        if review_json_ref:
-            review_json_path = rdir / review_json_ref.get("path", "outputs/review_result.json")
-            if review_json_path.exists():
-                try:
-                    review_data = json.loads(review_json_path.read_text(encoding="utf-8"))
-                    suggestions = review_data.get("suggestions", [])
-                except Exception:
-                    pass
+        try:
+            decision_data = json.loads(decision_path.read_text(encoding="utf-8"))
+            for entry in decision_data.get("final_decisions", []):
+                if entry.get("decision") == "change_group_approved":
+                    group_id = entry.get("change_group_id")
+                    if group_id:
+                        for sugg in suggestions:
+                            if sugg.get("change_group_id") == group_id:
+                                for area in sugg.get("affected_areas", []):
+                                    if area not in allowed_areas:
+                                        allowed_areas.append(area)
+        except Exception:
+            pass
 
-        for entry in decision_data.get("final_decisions", []):
-            if entry.get("decision") == "change_group_approved":
-                group_id = entry.get("change_group_id")
-                if group_id:
-                    for sugg in suggestions:
-                        if sugg.get("change_group_id") == group_id:
-                            for area in sugg.get("affected_areas", []):
-                                if area not in allowed_areas:
-                                    allowed_areas.append(area)
-
-        if not verify_changed_files(changed, allowed_areas):
-            raise SystemExit("[Error] Unauthorized modification of files detected under git diff. Fix rejected.")
+    if not verify_changed_files(changed, allowed_areas):
+        raise SystemExit("[Error] Unauthorized modification of files detected under git diff. Fix rejected.")
 
     outputs = rdir / "outputs"
     outputs.mkdir(exist_ok=True)
