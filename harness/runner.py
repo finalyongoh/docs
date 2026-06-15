@@ -659,7 +659,7 @@ def cmd_prepare_review(args: argparse.Namespace) -> None:
     
     groups = {
         "product": ["시스템정의서.md", "요구사항정의서.md", "유즈케이스.md", "MVP_SCOPE.md"],
-        "contract": ["API_SPEC.md", "openapi_draft.yaml", "DB_SCHEMA.md", "schema_draft.sql"],
+        "contract": ["시스템설계서.md", "API_SPEC.md", "openapi_draft.yaml", "DB_SCHEMA.md", "schema_draft.sql"],
         "ai": ["AI_ANALYSIS_SPEC.md"]
     }
 
@@ -1042,7 +1042,13 @@ def cmd_run_provider(args: argparse.Namespace) -> None:
     manifest = read_manifest(rdir)
     if args.provider != "gemini":
         raise SystemExit(f"[Error] Unsupported provider: {args.provider}")
-    packet_key = {"review": "review", "recheck": "recheck", "criteria": "criteria_proposal"}[args.stage]
+    packet_key = {
+        "review_product": "review_product",
+        "review_contract": "review_contract",
+        "review_ai": "review_ai",
+        "recheck": "recheck",
+        "criteria": "criteria_proposal"
+    }[args.stage]
     packet_info = manifest.get("work_packets", {}).get(packet_key)
     if not packet_info:
         raise SystemExit(f"[Error] Missing packet for provider stage: {args.stage}")
@@ -1150,7 +1156,7 @@ def build_parser() -> argparse.ArgumentParser:
     provider.add_argument("--run-id")
     provider.add_argument("--review-id", help="Legacy alias for --run-id")
     provider.add_argument("--provider", required=True, choices=["gemini"])
-    provider.add_argument("--stage", required=True, choices=["review", "recheck", "criteria"])
+    provider.add_argument("--stage", required=True, choices=["review_product", "review_contract", "review_ai", "recheck", "criteria"])
     provider.add_argument("--api-key")
     provider.add_argument("--model", default="gemini-1.5-flash")
     provider.add_argument("--json", action="store_true")

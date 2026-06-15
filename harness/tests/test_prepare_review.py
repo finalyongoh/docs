@@ -75,14 +75,17 @@ class TestPrepareReview(unittest.TestCase):
         product_content = product_packet.read_text(encoding="utf-8")
         self.assertIn("시스템정의서.md", product_content)
         self.assertNotIn("API_SPEC.md", product_content)
+        self.assertNotIn("시스템설계서.md", product_content)
 
         contract_content = contract_packet.read_text(encoding="utf-8")
         self.assertIn("API_SPEC.md", contract_content)
+        self.assertIn("시스템설계서.md", contract_content)
         self.assertNotIn("시스템정의서.md", contract_content)
 
         ai_content = ai_packet.read_text(encoding="utf-8")
         self.assertIn("AI_ANALYSIS_SPEC.md", ai_content)
         self.assertNotIn("시스템정의서.md", ai_content)
+        self.assertNotIn("시스템설계서.md", ai_content)
 
         # Verify manifest
         manifest_path = self.run_dir / "manifest.json"
@@ -151,3 +154,39 @@ class TestPrepareReview(unittest.TestCase):
         self.assertNotIn("review_contract", manifest["work_packets"])
         self.assertNotIn("review_ai", manifest["work_packets"])
         self.assertNotIn("review", manifest["work_packets"])
+
+    @patch("harness.runner.resolve_run_id")
+    @patch("harness.runner.get_run_dir_or_bridge")
+    @patch("harness.runner.read_manifest")
+    @patch("harness.runner.write_manifest")
+    @patch("harness.runner.call_gemini_api")
+    def test_cmd_run_provider_split_stages(self, mock_call_api, mock_write_manifest, mock_read_manifest, mock_get_run_dir, mock_resolve_run_id):
+        from harness.runner import cmd_run_provider
+        mock_resolve_run_id.return_value = "run_123"
+        mock_get_run_dir.return_value = self.run_dir
+        
+        mock_read_manifest.return_value = {
+            "work_packets": {
+                "review_product": {"path": "work/review_packet_product.md", "sha256": "hash_product"}
+            }
+        }
+        
+        mock_call_api.return_value = "mock response"
+        
+        packet_path = self.run_dir / "work" / "review_packet_product.md"
+        packet_path.parent.mkdir(parents=True, exist_ok=True)
+        packet_path.write_text("prompt content", encoding="utf-8")
+
+        args = argparse.Namespace(
+            provider="gemini",
+            stage="review_product",
+            api_key="mock_key",
+            json=False,
+            model="gemini-1.5-flash",
+            run_id=None
+        )
+
+        cmd_run_provider(args)
+
+        mock_call_api.assert_called_once_with("prompt content", "mock_key", False, "gemini-1.5-flash")
+
