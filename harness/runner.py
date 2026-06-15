@@ -281,12 +281,13 @@ def validate_required(items: list[dict[str, Any]], fields: list[str], label: str
 
 def normalize_suggestion_risk_defaults(data: dict[str, Any]) -> None:
     for item in data.get("suggestions", []):
-        if any(field not in item for field in FIX_RISK_FIELDS):
-            item.setdefault("change_risk", "question_required")
-            item.setdefault("change_group_id", str(item.get("linked_issue_id", item.get("id", "ungrouped"))))
-            item.setdefault("risk_reason", "Legacy or incomplete suggestion; human clarification required before applying.")
-            item.setdefault("affected_areas", ["docs_only"])
-            item.setdefault("requires_human_approval", False)
+        if isinstance(item, dict):
+            if any(field not in item for field in FIX_RISK_FIELDS):
+                item.setdefault("change_risk", "question_required")
+                item.setdefault("change_group_id", str(item.get("linked_issue_id", item.get("id", "ungrouped"))))
+                item.setdefault("risk_reason", "Legacy or incomplete suggestion; human clarification required before applying.")
+                item.setdefault("affected_areas", ["docs_only"])
+                item.setdefault("requires_human_approval", False)
 
 
 def validate_review_data(data: dict[str, Any], allow_legacy_defaults: bool = False) -> None:

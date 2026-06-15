@@ -298,6 +298,16 @@ class TestValidation(unittest.TestCase):
         with self.assertRaises(SystemExit):
             validate_review_data(data, allow_legacy_defaults=True)
 
+    def test_validate_review_data_legacy_non_dict_suggestion(self):
+        data = {
+            "issues": [],
+            "suggestions": [
+                "not a dict"
+            ]
+        }
+        with self.assertRaises(SystemExit):
+            validate_review_data(data, allow_legacy_defaults=True)
+
 
 class TestDependencyGuard(unittest.TestCase):
     def test_jsonschema_import_failure(self):
