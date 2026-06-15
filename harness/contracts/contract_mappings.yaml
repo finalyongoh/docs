@@ -1,0 +1,70 @@
+mappings:
+  - id: RepositoryDetailResponse.visibilityStatus
+    severity: Major
+    sources:
+      openapi:
+        schema: RepositoryDetailResponse.visibilityStatus
+      markdown:
+        dto:
+          - RepositoryDetailResponse.visibilityStatus
+      sql:
+        table: repositories
+        column: visibility_status
+    compare:
+      enum_values: exact
+
+  - id: RiskSignalDto.severity
+    severity: Major
+    sources:
+      openapi:
+        schema: RiskSignalDto.severity
+      markdown:
+        dto:
+          - RiskSignalDto.severity
+      sql:
+        table: risk_signals
+        column: severity
+    compare:
+      enum_values: exact
+
+  - id: UserResponse.status
+    severity: Major
+    sources:
+      openapi:
+        schema: UserResponse.status
+      markdown:
+        dto:
+          - UserResponse.status
+      sql:
+        table: users
+        column: status
+    compare:
+      enum_values: exact
+
+  - id: CommentResponse.status
+    severity: Major
+    sources:
+      openapi:
+        schema: CommentResponse.status
+      markdown:
+        dto:
+          - CommentResponse.status
+      sql:
+        table: comments
+        column: status
+    compare:
+      enum_values: exact
+
+  - id: ReadStatusResponse.status
+    severity: Major
+    sources:
+      openapi:
+        schema: ReadStatusResponse.status
+      markdown:
+        dto:
+          - ReadStatusResponse.status
+      sql:
+        table: read_statuses
+        column: status
+    compare:
+      enum_values: exact

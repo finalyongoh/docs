@@ -382,33 +382,120 @@ def validate_recheck_data(data: dict[str, Any]) -> None:
         raise SystemExit(f"[Error] JSON schema validation failed for recheck result: {e.message}\nPath: {path_str}")
 
 
-def run_static_enum_check() -> None:
+def generate_static_findings_markdown(findings: list[dict]) -> str:
+    if not findings:
+        return ""
+    lines = []
+    lines.append("\n\n## [정적 계약 불일치 자동 생성 이슈]")
+    lines.append("다음 정적 계약 검증 불일치가 발견되었습니다. 이 불일치 사항들은 해결 계획에 반영되어야 하며, Major/Critical 등급의 이슈는 반드시 추적되어야 합니다.\n")
+    for f in findings:
+        lines.append(f"- **이슈 ID**: {f['id']} (Severity: {f.get('severity', 'Major')})")
+        lines.append(f"  - OpenAPI: {sorted(f.get('openapi', []))}")
+        lines.append(f"  - SQL: {sorted(f.get('sql', []))}")
+        lines.append(f"  - Markdown: {sorted(f.get('markdown', []))}")
+    return "\n".join(lines)
+
+
+def run_static_enum_check(rdir: Path = None) -> None:
     # Static Enum discrepancy check
     openapi_file = artifact_root() / "openapi_draft.yaml"
     sql_file = artifact_root() / "schema_draft.sql"
     api_spec_file = artifact_root() / "API_SPEC.md"
 
     if openapi_file.exists() and sql_file.exists() and api_spec_file.exists():
-        op_enums = extract_openapi_enums(openapi_file.read_text(encoding="utf-8"))
-        sql_enums = extract_sql_enums(sql_file.read_text(encoding="utf-8"))
-        md_enums = extract_markdown_enums(api_spec_file.read_text(encoding="utf-8"))
-
-        # Compare OpenAPI vs SQL vs MD
-        mappings = {
-            "RepositoryDetailResponse.visibilityStatus": "repositories.visibility_status",
-            "RiskSignalDto.severity": "risk_signals.severity",
-            "UserResponse.status": "users.status",
-            "CommentResponse.status": "comments.status",
-            "ReadStatusResponse.status": "read_statuses.status"
-        }
-        mismatches = compare_enums(op_enums, sql_enums, mappings, md_enums)
-        if mismatches:
+        from harness.validators.contracts import run_contract_static_check_from_yaml
+        yaml_path = root_dir() / "harness" / "contracts" / "contract_mappings.yaml"
+        findings = run_contract_static_check_from_yaml(
+            openapi_file.read_text(encoding="utf-8"),
+            sql_file.read_text(encoding="utf-8"),
+            api_spec_file.read_text(encoding="utf-8"),
+            str(yaml_path)
+        )
+        if findings:
             print("[Harness] WARNING: Static Enum discrepancy found:")
-            for k, diff in mismatches.items():
-                print(f"  Concept '{k}':")
-                print(f"    OpenAPI:  {sorted(list(diff['openapi'])) if diff['openapi'] else '(missing)'}")
-                print(f"    SQL:      {sorted(list(diff['sql'])) if diff['sql'] else '(missing)'}")
-                print(f"    Markdown: {sorted(list(diff['markdown'])) if diff['markdown'] else '(missing)'}")
+            for f in findings:
+                print(f"  Concept '{f['id']}':")
+                print(f"    OpenAPI:  {f['openapi'] if f['openapi'] else '(missing)'}")
+                print(f"    SQL:      {f['sql'] if f['sql'] else '(missing)'}")
+                print(f"    Markdown: {f['markdown'] if f['markdown'] else '(missing)'}")
+        
+        if rdir:
+            outputs_dir = rdir / "outputs"
+            outputs_dir.mkdir(exist_ok=True)
+            findings_file = outputs_dir / "static_findings.json"
+            write_json(findings_file, {"findings": findings})
+            
+            manifest_path = rdir / "manifest.json"
+            if manifest_path.exists():
+                manifest = read_manifest(rdir)
+                major_count = sum(1 for f in findings if f.get("severity") in {"Major", "Critical"})
+                manifest["static_gate"] = {
+                    "status": "failed" if major_count > 0 else "passed",
+                    "major_count": major_count
+                }
+                write_manifest(rdir, manifest)
+            
+            contract_packet = rdir / "work" / "review_packet_contract.md"
+            if contract_packet.exists() and findings:
+                content = contract_packet.read_text(encoding="utf-8")
+                if "[정적 계약 불일치 자동 생성 이슈]" not in content:
+                    injected_md = generate_static_findings_markdown(findings)
+                    contract_packet.write_text(content + injected_md, encoding="utf-8")
+
+
+def check_static_findings_tracked(rdir: Path, issues: list[dict]) -> None:
+    findings_path = rdir / "outputs" / "static_findings.json"
+    if not findings_path.exists():
+        return
+    
+    try:
+        findings_data = json.loads(findings_path.read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"[Harness] Warning: failed to parse static findings: {e}")
+        return
+
+    findings = findings_data.get("findings", [])
+    for finding in findings:
+        severity = finding.get("severity", "Major")
+        if severity in {"Major", "Critical"}:
+            finding_id = finding.get("id")
+            tracked = False
+            for issue in issues:
+                issue_id = str(issue.get("id", ""))
+                issue_summary = str(issue.get("summary", ""))
+                issue_reason = str(issue.get("reason", ""))
+                if (finding_id.lower() in issue_id.lower() or 
+                    finding_id.lower() in issue_summary.lower() or 
+                    finding_id.lower() in issue_reason.lower()):
+                    tracked = True
+                    break
+            if not tracked:
+                raise SystemExit(f"[Gate Failure] Static finding '{finding_id}' (severity: {severity}) is not tracked in the review issues list.")
+
+
+def check_unresolved_static_findings(rdir: Path) -> None:
+    openapi_file = artifact_root() / "openapi_draft.yaml"
+    sql_file = artifact_root() / "schema_draft.sql"
+    api_spec_file = artifact_root() / "API_SPEC.md"
+    
+    if not (openapi_file.exists() and sql_file.exists() and api_spec_file.exists()):
+        return
+
+    from harness.validators.contracts import run_contract_static_check_from_yaml
+    yaml_path = root_dir() / "harness" / "contracts" / "contract_mappings.yaml"
+    findings = run_contract_static_check_from_yaml(
+        openapi_file.read_text(encoding="utf-8"),
+        sql_file.read_text(encoding="utf-8"),
+        api_spec_file.read_text(encoding="utf-8"),
+        str(yaml_path)
+    )
+    
+    unresolved_major_critical = [f for f in findings if f.get("severity") in {"Major", "Critical"}]
+    if unresolved_major_critical:
+        for f in unresolved_major_critical:
+            print(f"[Gate Failure] Unresolved Major/Critical static finding: {f['id']}")
+        raise SystemExit(f"[Gate Failure] {len(unresolved_major_critical)} unresolved Major/Critical static findings remain.")
+
 
 
 def current_artifact_records(inputs: list[dict[str, str]]) -> list[dict[str, str]]:
@@ -692,7 +779,7 @@ def cmd_prepare_review(args: argparse.Namespace) -> None:
     write_manifest(rdir, manifest)
 
     # Static Enum discrepancy check
-    run_static_enum_check()
+    run_static_enum_check(rdir)
 
     for group_name in groups:
         if f"review_{group_name}" in manifest["work_packets"]:
@@ -980,6 +1067,7 @@ def cmd_merge_review(args: argparse.Namespace) -> None:
     review_data = {"issues": merged_issues, "suggestions": merged_suggestions}
     # Quality Gate
     validate_review_data(review_data)
+    check_static_findings_tracked(rdir, merged_issues)
     
     review_json_target = get_revision_path(outputs_dir / "review_merged.json")
     write_json(review_json_target, review_data)
@@ -1023,6 +1111,7 @@ def cmd_prepare_fix(args: argparse.Namespace) -> None:
     fix_plan_path = rdir / (fix_plan_ref["path"] if fix_plan_ref else "outputs/fix_plan.md")
     review_data = json.loads(review_json.read_text(encoding="utf-8"))
     validate_review_data(review_data, allow_legacy_defaults=True)
+    check_static_findings_tracked(rdir, review_data.get("issues", []))
     approved_only = bool(getattr(args, "approved_only", False))
     if approved_only:
         approved = approved_change_groups(rdir)
@@ -1145,6 +1234,7 @@ def cmd_prepare_recheck(args: argparse.Namespace) -> None:
     ensure_dirs()
     run_id = resolve_run_id(args, "run_review")
     rdir = get_run_dir_or_bridge(run_id)
+    check_unresolved_static_findings(rdir)
     manifest = read_manifest(rdir)
     if not manifest.get("fixes") and manifest.get("run_type") != "legacy_review_bridge":
         raise SystemExit("[Error] Fix must be recorded before prepare-recheck. Run prepare-fix and record-fix first.")
@@ -1219,7 +1309,8 @@ def cmd_record_recheck(args: argparse.Namespace) -> None:
     print(f"[Harness] Recheck outputs recorded: {outputs}")
 
     # Static Enum discrepancy check
-    run_static_enum_check()
+    run_static_enum_check(rdir)
+    check_unresolved_static_findings(rdir)
 
 
 def cmd_prepare_criteria(args: argparse.Namespace) -> None:

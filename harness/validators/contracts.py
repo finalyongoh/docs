@@ -154,3 +154,58 @@ def compare_enums(
                     "markdown": md_vals
                 }
     return mismatches
+
+
+def run_contract_static_check_from_yaml(
+    openapi_content: str,
+    sql_content: str,
+    markdown_content: str,
+    yaml_path: str
+) -> list[dict]:
+    try:
+        with open(yaml_path, "r", encoding="utf-8") as f:
+            config = yaml.safe_load(f) or {}
+    except Exception as e:
+        raise SystemExit(f"[Error] Failed to parse contract mappings YAML: {e}")
+    
+    mappings = config.get("mappings", [])
+    
+    op_enums = extract_openapi_enums(openapi_content)
+    sql_enums = extract_sql_enums(sql_content)
+    md_enums = extract_markdown_enums(markdown_content)
+    
+    op_lower = {k.lower(): v for k, v in op_enums.items()}
+    sql_lower = {k.lower(): v for k, v in sql_enums.items()}
+    md_lower = {k.lower(): v for k, v in md_enums.items()}
+    
+    findings = []
+    
+    for mapping in mappings:
+        mapping_id = mapping.get("id")
+        severity = mapping.get("severity", "Major")
+        sources = mapping.get("sources", {})
+        
+        op_schema = sources.get("openapi", {}).get("schema", "")
+        op_vals = op_lower.get(op_schema.lower(), set())
+        
+        sql_table = sources.get("sql", {}).get("table", "")
+        sql_column = sources.get("sql", {}).get("column", "")
+        sql_key = f"{sql_table}.{sql_column}" if sql_table and sql_column else ""
+        sql_vals = sql_lower.get(sql_key.lower(), set())
+        
+        md_dtos = sources.get("markdown", {}).get("dto", [])
+        md_vals = set()
+        for dto in md_dtos:
+            md_vals.update(md_lower.get(dto.lower(), set()))
+            
+        if op_vals != sql_vals or op_vals != md_vals or sql_vals != md_vals:
+            findings.append({
+                "id": mapping_id,
+                "severity": severity,
+                "openapi": sorted(list(op_vals)),
+                "sql": sorted(list(sql_vals)),
+                "markdown": sorted(list(md_vals))
+            })
+            
+    return findings
+
