@@ -14,6 +14,7 @@ import yaml
 
 from harness.validators.preflight import validate_yaml, validate_sql, validate_markdown
 from harness.validators.contracts import extract_openapi_enums, extract_sql_enums, extract_markdown_enums, compare_enums
+from harness.validators.git_diff import get_git_diff_files, verify_changed_files
 
 RUNNER_VERSION = "0.4.0"
 DEFAULT_ARTIFACTS = ["시스템정의서.md", "요구사항정의서.md", "유즈케이스.md", "시스템설계서.md"]
@@ -716,6 +717,36 @@ def cmd_record_fix(args: argparse.Namespace) -> None:
             raise SystemExit(f"[Error] Missing record input: {src}")
     data = json.loads(fix_json_src.read_text(encoding="utf-8"))
     validate_fix_log(data)
+
+    changed = get_git_diff_files()
+    decision_path = rdir / "human_decision.json"
+    if decision_path.exists():
+        decision_data = json.loads(decision_path.read_text(encoding="utf-8"))
+        allowed_areas = ["docs_only"]
+        review_json_ref = manifest.get("outputs", {}).get("review_result_json")
+        suggestions = []
+        if review_json_ref:
+            review_json_path = rdir / review_json_ref.get("path", "outputs/review_result.json")
+            if review_json_path.exists():
+                try:
+                    review_data = json.loads(review_json_path.read_text(encoding="utf-8"))
+                    suggestions = review_data.get("suggestions", [])
+                except Exception:
+                    pass
+
+        for entry in decision_data.get("final_decisions", []):
+            if entry.get("decision") == "change_group_approved":
+                group_id = entry.get("change_group_id")
+                if group_id:
+                    for sugg in suggestions:
+                        if sugg.get("change_group_id") == group_id:
+                            for area in sugg.get("affected_areas", []):
+                                if area not in allowed_areas:
+                                    allowed_areas.append(area)
+
+        if not verify_changed_files(changed, allowed_areas):
+            raise SystemExit("[Error] Unauthorized modification of files detected under git diff. Fix rejected.")
+
     outputs = rdir / "outputs"
     outputs.mkdir(exist_ok=True)
     index = len(manifest.get("fixes", [])) + 1
