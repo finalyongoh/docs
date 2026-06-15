@@ -715,10 +715,27 @@ def cmd_record_review(args: argparse.Namespace) -> None:
     outputs = rdir / "outputs"
     outputs.mkdir(exist_ok=True)
     pass_name = args.pass_name
+
+    base_json = outputs / f"review_{pass_name}.json"
+    if not base_json.exists():
+        json_target = base_json
+        md_target = outputs / f"review_{pass_name}.md"
+        plan_target = outputs / f"fix_plan_{pass_name}.md"
+    else:
+        idx = 2
+        while True:
+            candidate = base_json.with_name(f"review_{pass_name}_v{idx}.json")
+            if not candidate.exists():
+                json_target = candidate
+                md_target = outputs / f"review_{pass_name}_v{idx}.md"
+                plan_target = outputs / f"fix_plan_{pass_name}_v{idx}.md"
+                break
+            idx += 1
+
     targets = {
-        f"review_{pass_name}_json": get_revision_path(outputs / f"review_{pass_name}.json"),
-        f"review_{pass_name}": get_revision_path(outputs / f"review_{pass_name}.md"),
-        f"fix_plan_{pass_name}": get_revision_path(outputs / f"fix_plan_{pass_name}.md"),
+        f"review_{pass_name}_json": json_target,
+        f"review_{pass_name}": md_target,
+        f"fix_plan_{pass_name}": plan_target,
     }
     safe_copy2(review_json_src, targets[f"review_{pass_name}_json"])
     safe_copy2(review_md_src, targets[f"review_{pass_name}"])

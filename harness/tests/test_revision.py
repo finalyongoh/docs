@@ -244,3 +244,55 @@ class TestRevision(unittest.TestCase):
         self.assertIn("review_product_json", manifest["outputs"])
         self.assertIn("review_contract_json", manifest["outputs"])
 
+    @patch("harness.runner.root_dir")
+    def test_record_review_synchronizes_version_suffixes(self, mock_root_dir):
+        mock_root_dir.return_value = self.dir_path
+        run_id = "run_123"
+        rdir = self.dir_path / "harness" / "runs" / run_id
+        rdir.mkdir(parents=True)
+        
+        manifest_path = rdir / "manifest.json"
+        manifest_path.write_text(json.dumps({
+            "run_id": run_id,
+            "outputs": {},
+            "work_packets": {},
+            "status": "review_prepared"
+        }), encoding="utf-8")
+        
+        # Manually create the outputs directory and ONLY the json file
+        outputs_dir = rdir / "outputs"
+        outputs_dir.mkdir(exist_ok=True)
+        (outputs_dir / "review_product.json").write_text("{}", encoding="utf-8")
+        # Do NOT create review_product.md or fix_plan_product.md
+        
+        json_file = self.dir_path / "review.json"
+        json_file.write_text(json.dumps({
+            "issues": [],
+            "suggestions": []
+        }), encoding="utf-8")
+        
+        md_file = self.dir_path / "review.md"
+        md_file.write_text("markdown", encoding="utf-8")
+        
+        plan_file = self.dir_path / "fix_plan.md"
+        plan_file.write_text("fix plan", encoding="utf-8")
+        
+        # Run record-review
+        main([
+            "record-review",
+            "--run-id", run_id,
+            "--review-json", str(json_file),
+            "--review-md", str(md_file),
+            "--fix-plan-md", str(plan_file),
+            "--pass-name", "product"
+        ])
+        
+        # Assert that all three targets got the _v2 suffix consistently
+        self.assertTrue((outputs_dir / "review_product_v2.json").exists())
+        self.assertTrue((outputs_dir / "review_product_v2.md").exists())
+        self.assertTrue((outputs_dir / "fix_plan_product_v2.md").exists())
+        
+        # Also, check that non-v2 versions of md and plan were NOT created
+        self.assertFalse((outputs_dir / "review_product.md").exists())
+        self.assertFalse((outputs_dir / "fix_plan_product.md").exists())
+
