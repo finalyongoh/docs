@@ -15,10 +15,8 @@ import yaml
 try:
     import jsonschema
 except ImportError:
-    raise SystemExit(
-        "[Error] Required dependency 'jsonschema' is not installed.\n"
-        "Install project dependencies before running the harness."
-    )
+    jsonschema = None
+
 
 
 from harness.validators.preflight import validate_yaml, validate_sql, validate_markdown
@@ -1173,6 +1171,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
+    if jsonschema is None:
+        raise SystemExit(
+            "[Error] Required dependency 'jsonschema' is not installed.\n"
+            "Install project dependencies before running the harness."
+        )
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "init":

@@ -116,10 +116,15 @@ class TestDependencyGuard(unittest.TestCase):
             with mock.patch.dict(sys.modules, {'jsonschema': None}):
                 if 'harness.runner' in sys.modules:
                     del sys.modules['harness.runner']
+                
+                # Import should succeed now without raising SystemExit at import time
+                from harness.runner import main, jsonschema as runner_jsonschema
+                self.assertIsNone(runner_jsonschema)
+                
+                # Running main should raise SystemExit
                 with self.assertRaises(SystemExit) as cm:
-                    # Force re-importing runner or trigger check
-                    from harness.runner import main
                     main(["--help"])
+                
                 self.assertIn("jsonschema", str(cm.exception))
                 self.assertIn("not installed", str(cm.exception))
         finally:
