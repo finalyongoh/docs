@@ -290,46 +290,52 @@ def normalize_suggestion_risk_defaults(data: dict[str, Any]) -> None:
 
 
 def validate_review_data(data: dict[str, Any], allow_legacy_defaults: bool = False) -> None:
-    validate_required(data.get("issues", []), REVIEW_ISSUE_FIELDS, "issues")
-    validate_required(data.get("suggestions", []), FIX_FIELDS, "suggestions")
+    if jsonschema is None:
+        raise SystemExit("[Error] jsonschema is not installed.")
+
     if allow_legacy_defaults:
         normalize_suggestion_risk_defaults(data)
-    
-    for index, item in enumerate(data.get("issues", [])):
-        loc = item.get("location")
-        if allow_legacy_defaults and isinstance(loc, str):
-            loc = {
-                "file": loc,
-                "line_start": 0,
-                "line_end": 0,
-                "text_snippet": ""
-            }
-            item["location"] = loc
-            
-        if not isinstance(loc, dict):
-            raise SystemExit(f"[Error] issues[{index}] location must be a dictionary")
-            
-        loc_fields = ["file", "line_start", "line_end", "text_snippet"]
-        missing_loc = [f for f in loc_fields if f not in loc]
-        if missing_loc:
-            raise SystemExit(f"[Error] issues[{index}] location missing fields: {', '.join(missing_loc)}")
-            
-        if not isinstance(loc.get("file"), str):
-            raise SystemExit(f"[Error] issues[{index}] location.file must be a string")
-        if not isinstance(loc.get("line_start"), int) or isinstance(loc.get("line_start"), bool):
-            raise SystemExit(f"[Error] issues[{index}] location.line_start must be an integer")
-        if not isinstance(loc.get("line_end"), int) or isinstance(loc.get("line_end"), bool):
-            raise SystemExit(f"[Error] issues[{index}] location.line_end must be an integer")
-        if not isinstance(loc.get("text_snippet"), str):
-            raise SystemExit(f"[Error] issues[{index}] location.text_snippet must be a string")
+        for item in data.get("issues", []):
+            loc = item.get("location")
+            if isinstance(loc, str):
+                loc = {
+                    "file": loc,
+                    "line_start": 1,
+                    "line_end": 1,
+                    "text_snippet": ""
+                }
+                item["location"] = loc
+            if "evidence" not in item:
+                item["evidence"] = []
+            if "recheck_condition" not in item:
+                item["recheck_condition"] = ""
 
+    # Load schema
+    try:
+        schema_path = root_dir() / "harness" / "schemas" / "review_result.schema.json"
+        with open(schema_path, "r", encoding="utf-8") as f:
+            schema = json.load(f)
+    except Exception as e:
+        raise SystemExit(f"[Error] Failed to load review schema: {e}")
+
+    try:
+        jsonschema.validate(instance=data, schema=schema)
+    except jsonschema.ValidationError as e:
+        path_str = ".".join(str(p) for p in e.absolute_path)
+        raise SystemExit(f"[Error] JSON schema validation failed for review result: {e.message}\nPath: {path_str}")
+
+    # Semantic checks (line_end >= line_start)
+    for index, item in enumerate(data.get("issues", [])):
+        loc = item.get("location", {})
+        line_start = loc.get("line_start")
+        line_end = loc.get("line_end")
+        if line_start is not None and line_end is not None:
+            if line_end < line_start:
+                raise SystemExit(f"[Error] issues[{index}] invalid line range: line_end ({line_end}) cannot be less than line_start ({line_start})")
+
+    # Additional semantic checks for suggestions
     for index, item in enumerate(data.get("suggestions", [])):
-        missing = [field for field in FIX_RISK_FIELDS if field not in item]
-        if missing:
-            raise SystemExit(f"[Error] suggestions[{index}] missing risk fields: {', '.join(missing)}")
-        if item.get("change_risk") not in VALID_CHANGE_RISKS:
-            raise SystemExit(f"[Error] suggestions[{index}] invalid change_risk: {item.get('change_risk')}")
-        if not isinstance(item.get("affected_areas"), list) or not item.get("affected_areas"):
+        if not item.get("affected_areas"):
             raise SystemExit(f"[Error] suggestions[{index}] affected_areas must be a non-empty list")
         expected_approval = item.get("change_risk") == "approval_required"
         if bool(item.get("requires_human_approval")) != expected_approval:
@@ -357,19 +363,21 @@ def validate_fix_log(data: dict[str, Any]) -> None:
 
 
 def validate_recheck_data(data: dict[str, Any]) -> None:
-    results = data.get("recheck_results", [])
-    validate_required(results, RECHECK_FIELDS, "recheck_results")
-    for index, item in enumerate(results):
-        atomic_conditions = item.get("atomic_conditions")
-        if not isinstance(atomic_conditions, list):
-            raise SystemExit(f"[Error] recheck_results[{index}] atomic_conditions must be a list")
-        for sub_index, cond in enumerate(atomic_conditions):
-            if not isinstance(cond, dict):
-                raise SystemExit(f"[Error] recheck_results[{index}] atomic_conditions[{sub_index}] must be a dictionary")
-            if "condition" not in cond or not isinstance(cond["condition"], str):
-                raise SystemExit(f"[Error] recheck_results[{index}] atomic_conditions[{sub_index}] missing or invalid condition (must be string)")
-            if "passed" not in cond or not isinstance(cond["passed"], bool):
-                raise SystemExit(f"[Error] recheck_results[{index}] atomic_conditions[{sub_index}] missing or invalid passed (must be boolean)")
+    if jsonschema is None:
+        raise SystemExit("[Error] jsonschema is not installed.")
+
+    try:
+        schema_path = root_dir() / "harness" / "schemas" / "recheck_result.schema.json"
+        with open(schema_path, "r", encoding="utf-8") as f:
+            schema = json.load(f)
+    except Exception as e:
+        raise SystemExit(f"[Error] Failed to load recheck schema: {e}")
+
+    try:
+        jsonschema.validate(instance=data, schema=schema)
+    except jsonschema.ValidationError as e:
+        path_str = ".".join(str(p) for p in e.absolute_path)
+        raise SystemExit(f"[Error] JSON schema validation failed for recheck result: {e.message}\nPath: {path_str}")
 
 
 def run_static_enum_check() -> None:

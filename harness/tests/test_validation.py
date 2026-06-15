@@ -22,6 +22,7 @@ class TestValidation(unittest.TestCase):
                     "reason": "reason",
                     "impact": "impact",
                     "recommendation": "recommendation",
+                    "evidence": ["snippet"],
                     "recheck_condition": "condition"
                 }
             ],
@@ -107,6 +108,185 @@ class TestValidation(unittest.TestCase):
         }
         with self.assertRaises(SystemExit):
             validate_review_data(data, allow_legacy_defaults=False)
+
+    def test_validate_review_data_missing_evidence(self):
+        data = {
+            "issues": [
+                {
+                    "id": "issue_001",
+                    "category": "문제",
+                    "severity": "Critical",
+                    "view": "충분성",
+                    "location": {
+                        "file": "시스템설계서.md",
+                        "line_start": 10,
+                        "line_end": 12,
+                        "text_snippet": "snippet"
+                    },
+                    "summary": "summary",
+                    "reason": "reason",
+                    "impact": "impact",
+                    "recommendation": "recommendation",
+                    "recheck_condition": "condition"
+                    # evidence is missing!
+                }
+            ],
+            "suggestions": []
+        }
+        with self.assertRaises(SystemExit):
+            validate_review_data(data)
+
+    def test_validate_review_data_evidence_not_array(self):
+        data = {
+            "issues": [
+                {
+                    "id": "issue_001",
+                    "category": "문제",
+                    "severity": "Critical",
+                    "view": "충분성",
+                    "location": {
+                        "file": "시스템설계서.md",
+                        "line_start": 10,
+                        "line_end": 12,
+                        "text_snippet": "snippet"
+                    },
+                    "summary": "summary",
+                    "reason": "reason",
+                    "impact": "impact",
+                    "recommendation": "recommendation",
+                    "recheck_condition": "condition",
+                    "evidence": "not an array"
+                }
+            ],
+            "suggestions": []
+        }
+        with self.assertRaises(SystemExit):
+            validate_review_data(data)
+
+    def test_validate_review_data_invalid_line_start_less_than_one(self):
+        data = {
+            "issues": [
+                {
+                    "id": "issue_001",
+                    "category": "문제",
+                    "severity": "Critical",
+                    "view": "충분성",
+                    "location": {
+                        "file": "시스템설계서.md",
+                        "line_start": 0,  # < 1
+                        "line_end": 12,
+                        "text_snippet": "snippet"
+                    },
+                    "summary": "summary",
+                    "reason": "reason",
+                    "impact": "impact",
+                    "recommendation": "recommendation",
+                    "recheck_condition": "condition",
+                    "evidence": ["evidence"]
+                }
+            ],
+            "suggestions": []
+        }
+        with self.assertRaises(SystemExit):
+            validate_review_data(data)
+
+    def test_validate_review_data_invalid_line_start_not_integer(self):
+        data = {
+            "issues": [
+                {
+                    "id": "issue_001",
+                    "category": "문제",
+                    "severity": "Critical",
+                    "view": "충분성",
+                    "location": {
+                        "file": "시스템설계서.md",
+                        "line_start": "10",  # not an integer
+                        "line_end": 12,
+                        "text_snippet": "snippet"
+                    },
+                    "summary": "summary",
+                    "reason": "reason",
+                    "impact": "impact",
+                    "recommendation": "recommendation",
+                    "recheck_condition": "condition",
+                    "evidence": ["evidence"]
+                }
+            ],
+            "suggestions": []
+        }
+        with self.assertRaises(SystemExit):
+            validate_review_data(data)
+
+    def test_validate_review_data_line_end_less_than_line_start(self):
+        data = {
+            "issues": [
+                {
+                    "id": "issue_001",
+                    "category": "문제",
+                    "severity": "Critical",
+                    "view": "충분성",
+                    "location": {
+                        "file": "시스템설계서.md",
+                        "line_start": 15,
+                        "line_end": 10,  # line_end < line_start
+                        "text_snippet": "snippet"
+                    },
+                    "summary": "summary",
+                    "reason": "reason",
+                    "impact": "impact",
+                    "recommendation": "recommendation",
+                    "recheck_condition": "condition",
+                    "evidence": ["evidence"]
+                }
+            ],
+            "suggestions": []
+        }
+        with self.assertRaises(SystemExit):
+            validate_review_data(data)
+
+    def test_validate_review_data_correct_properties_pass(self):
+        data = {
+            "issues": [
+                {
+                    "id": "issue_001",
+                    "category": "문제",
+                    "severity": "Critical",
+                    "view": "충분성",
+                    "location": {
+                        "file": "시스템설계서.md",
+                        "line_start": 10,
+                        "line_end": 12,
+                        "text_snippet": "snippet"
+                    },
+                    "summary": "summary",
+                    "reason": "reason",
+                    "impact": "impact",
+                    "recommendation": "recommendation",
+                    "recheck_condition": "condition",
+                    "evidence": ["some evidence"]
+                }
+            ],
+            "suggestions": [
+                {
+                    "id": "suggestion_001",
+                    "linked_issue_id": "issue_001",
+                    "target_artifact": "시스템설계서.md",
+                    "change_type": "추가",
+                    "proposed_change": "change",
+                    "example": "example",
+                    "rationale": "rationale",
+                    "expected_effect": "effect",
+                    "recheck_condition": "condition",
+                    "change_risk": "auto_fix",
+                    "change_group_id": "group_001",
+                    "risk_reason": "reason",
+                    "affected_areas": ["docs_only"],
+                    "requires_human_approval": False
+                }
+            ]
+        }
+        # Should pass without raising exception
+        validate_review_data(data)
 
 
 class TestDependencyGuard(unittest.TestCase):
