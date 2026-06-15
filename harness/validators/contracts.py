@@ -125,9 +125,13 @@ def compare_enums(
     md_enums: dict[str, set[str]] = None
 ) -> dict[str, dict]:
     mismatches = {}
+    op_lower = {k.lower(): v for k, v in op_enums.items()}
+    sql_lower = {k.lower(): v for k, v in sql_enums.items()}
+    md_lower = {k.lower(): v for k, v in md_enums.items()} if md_enums is not None else {}
+
     for op_key, sql_key in mappings.items():
-        op_vals = op_enums.get(op_key, set())
-        sql_vals = sql_enums.get(sql_key, set())
+        op_vals = op_lower.get(op_key.lower(), set())
+        sql_vals = sql_lower.get(sql_key.lower(), set())
         
         if md_enums is None:
             if op_vals != sql_vals:
@@ -139,9 +143,7 @@ def compare_enums(
                     "markdown": set()
                 }
         else:
-            md_vals = md_enums.get(op_key, set())
-            if not md_vals:
-                md_vals = md_enums.get(op_key.lower(), set())
+            md_vals = md_lower.get(op_key.lower(), set())
                 
             if op_vals != sql_vals or op_vals != md_vals or sql_vals != md_vals:
                 mismatches[op_key] = {

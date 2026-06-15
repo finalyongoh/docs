@@ -144,3 +144,66 @@ class TestRecheck(unittest.TestCase):
         
         with self.assertRaises(SystemExit):
             cmd_record_recheck(args)
+
+    def test_validate_recheck_data_invalid_types(self):
+        from harness.runner import validate_recheck_data
+        
+        # 1. atomic_conditions is not a list
+        data1 = {
+            "recheck_results": [{
+                "issue_id": "issue_001",
+                "status": "resolved",
+                "recheck_condition": "cond",
+                "atomic_conditions": "not a list",
+                "finding": "find",
+                "rationale": "rat",
+                "action_required": "act"
+            }]
+        }
+        with self.assertRaises(SystemExit):
+            validate_recheck_data(data1)
+            
+        # 2. item inside atomic_conditions is not a dict
+        data2 = {
+            "recheck_results": [{
+                "issue_id": "issue_001",
+                "status": "resolved",
+                "recheck_condition": "cond",
+                "atomic_conditions": ["not a dict"],
+                "finding": "find",
+                "rationale": "rat",
+                "action_required": "act"
+            }]
+        }
+        with self.assertRaises(SystemExit):
+            validate_recheck_data(data2)
+
+        # 3. condition key is missing
+        data3 = {
+            "recheck_results": [{
+                "issue_id": "issue_001",
+                "status": "resolved",
+                "recheck_condition": "cond",
+                "atomic_conditions": [{"passed": True}],
+                "finding": "find",
+                "rationale": "rat",
+                "action_required": "act"
+            }]
+        }
+        with self.assertRaises(SystemExit):
+            validate_recheck_data(data3)
+
+        # 4. passed key is invalid type
+        data4 = {
+            "recheck_results": [{
+                "issue_id": "issue_001",
+                "status": "resolved",
+                "recheck_condition": "cond",
+                "atomic_conditions": [{"condition": "cond", "passed": "not a bool"}],
+                "finding": "find",
+                "rationale": "rat",
+                "action_required": "act"
+            }]
+        }
+        with self.assertRaises(SystemExit):
+            validate_recheck_data(data4)

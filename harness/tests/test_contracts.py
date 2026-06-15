@@ -92,3 +92,10 @@ class TestContracts(unittest.TestCase):
         mismatches = compare_enums(open_enums, sql_enums, {"UserResponse.status": "users.status"}, md_enums)
         self.assertIn("UserResponse.status", mismatches)
         self.assertEqual(mismatches["UserResponse.status"]["sql"], set())
+
+    def test_compare_enums_case_insensitive(self):
+        open_enums = {"userresponse.status": {"PUBLIC", "HIDDEN"}}
+        sql_enums = {"USERS.STATUS": {"PUBLIC", "HIDDEN"}}
+        md_enums = {"UserResponse.Status": {"PUBLIC", "HIDDEN"}}
+        mismatches = compare_enums(open_enums, sql_enums, {"UserResponse.status": "users.status"}, md_enums)
+        self.assertEqual(mismatches, {})

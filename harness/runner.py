@@ -318,6 +318,51 @@ def validate_fix_log(data: dict[str, Any]) -> None:
             raise SystemExit(f"[Error] fixes[{index}] affected_files must be a list")
 
 
+def validate_recheck_data(data: dict[str, Any]) -> None:
+    results = data.get("recheck_results", [])
+    validate_required(results, RECHECK_FIELDS, "recheck_results")
+    for index, item in enumerate(results):
+        atomic_conditions = item.get("atomic_conditions")
+        if not isinstance(atomic_conditions, list):
+            raise SystemExit(f"[Error] recheck_results[{index}] atomic_conditions must be a list")
+        for sub_index, cond in enumerate(atomic_conditions):
+            if not isinstance(cond, dict):
+                raise SystemExit(f"[Error] recheck_results[{index}] atomic_conditions[{sub_index}] must be a dictionary")
+            if "condition" not in cond or not isinstance(cond["condition"], str):
+                raise SystemExit(f"[Error] recheck_results[{index}] atomic_conditions[{sub_index}] missing or invalid condition (must be string)")
+            if "passed" not in cond or not isinstance(cond["passed"], bool):
+                raise SystemExit(f"[Error] recheck_results[{index}] atomic_conditions[{sub_index}] missing or invalid passed (must be boolean)")
+
+
+def run_static_enum_check() -> None:
+    # Static Enum discrepancy check
+    openapi_file = artifact_root() / "openapi_draft.yaml"
+    sql_file = artifact_root() / "schema_draft.sql"
+    api_spec_file = artifact_root() / "API_SPEC.md"
+
+    if openapi_file.exists() and sql_file.exists() and api_spec_file.exists():
+        op_enums = extract_openapi_enums(openapi_file.read_text(encoding="utf-8"))
+        sql_enums = extract_sql_enums(sql_file.read_text(encoding="utf-8"))
+        md_enums = extract_markdown_enums(api_spec_file.read_text(encoding="utf-8"))
+
+        # Compare OpenAPI vs SQL vs MD
+        mappings = {
+            "RepositoryDetailResponse.visibilityStatus": "repositories.visibility_status",
+            "RiskSignalDto.severity": "risk_signals.severity",
+            "UserResponse.status": "users.status",
+            "CommentResponse.status": "comments.status",
+            "ReadStatusResponse.status": "read_statuses.status"
+        }
+        mismatches = compare_enums(op_enums, sql_enums, mappings, md_enums)
+        if mismatches:
+            print("[Harness] WARNING: Static Enum discrepancy found:")
+            for k, diff in mismatches.items():
+                print(f"  Concept '{k}':")
+                print(f"    OpenAPI:  {sorted(list(diff['openapi'])) if diff['openapi'] else '(missing)'}")
+                print(f"    SQL:      {sorted(list(diff['sql'])) if diff['sql'] else '(missing)'}")
+                print(f"    Markdown: {sorted(list(diff['markdown'])) if diff['markdown'] else '(missing)'}")
+
+
 def current_artifact_records(inputs: list[dict[str, str]]) -> list[dict[str, str]]:
     records = []
     for item in inputs:
@@ -587,31 +632,7 @@ def cmd_prepare_review(args: argparse.Namespace) -> None:
     write_manifest(rdir, manifest)
 
     # Static Enum discrepancy check
-    openapi_file = artifact_root() / "openapi_draft.yaml"
-    sql_file = artifact_root() / "schema_draft.sql"
-    api_spec_file = artifact_root() / "API_SPEC.md"
-
-    if openapi_file.exists() and sql_file.exists() and api_spec_file.exists():
-        op_enums = extract_openapi_enums(openapi_file.read_text(encoding="utf-8"))
-        sql_enums = extract_sql_enums(sql_file.read_text(encoding="utf-8"))
-        md_enums = extract_markdown_enums(api_spec_file.read_text(encoding="utf-8"))
-
-        # Compare OpenAPI vs SQL vs MD
-        mappings = {
-            "RepositoryDetailResponse.visibilityStatus": "repositories.visibility_status",
-            "RiskSignalDto.severity": "risk_signals.severity",
-            "UserResponse.status": "users.status",
-            "CommentResponse.status": "comments.status",
-            "ReadStatusResponse.status": "read_statuses.status"
-        }
-        mismatches = compare_enums(op_enums, sql_enums, mappings, md_enums)
-        if mismatches:
-            print("[Harness] WARNING: Static Enum discrepancy found:")
-            for k, diff in mismatches.items():
-                print(f"  Concept '{k}':")
-                print(f"    OpenAPI:  {sorted(list(diff['openapi'])) if diff['openapi'] else '(missing)'}")
-                print(f"    SQL:      {sorted(list(diff['sql'])) if diff['sql'] else '(missing)'}")
-                print(f"    Markdown: {sorted(list(diff['markdown'])) if diff['markdown'] else '(missing)'}")
+    run_static_enum_check()
 
     print(f"[Harness] Review packet prepared: {packet}")
 
@@ -786,8 +807,8 @@ def cmd_record_recheck(args: argparse.Namespace) -> None:
         if not src.exists():
             raise SystemExit(f"[Error] Missing record input: {src}")
     data = json.loads(recheck_json_src.read_text(encoding="utf-8"))
+    validate_recheck_data(data)
     results = data.get("recheck_results", [])
-    validate_required(results, RECHECK_FIELDS, "recheck_results")
     for result in results:
         result["status"] = normalize_recheck_status(str(result.get("status", "")))
         atomic_checks = result.get("atomic_conditions", [])
@@ -809,31 +830,7 @@ def cmd_record_recheck(args: argparse.Namespace) -> None:
     print(f"[Harness] Recheck outputs recorded: {outputs}")
 
     # Static Enum discrepancy check
-    openapi_file = artifact_root() / "openapi_draft.yaml"
-    sql_file = artifact_root() / "schema_draft.sql"
-    api_spec_file = artifact_root() / "API_SPEC.md"
-
-    if openapi_file.exists() and sql_file.exists() and api_spec_file.exists():
-        op_enums = extract_openapi_enums(openapi_file.read_text(encoding="utf-8"))
-        sql_enums = extract_sql_enums(sql_file.read_text(encoding="utf-8"))
-        md_enums = extract_markdown_enums(api_spec_file.read_text(encoding="utf-8"))
-
-        # Compare OpenAPI vs SQL vs MD
-        mappings = {
-            "RepositoryDetailResponse.visibilityStatus": "repositories.visibility_status",
-            "RiskSignalDto.severity": "risk_signals.severity",
-            "UserResponse.status": "users.status",
-            "CommentResponse.status": "comments.status",
-            "ReadStatusResponse.status": "read_statuses.status"
-        }
-        mismatches = compare_enums(op_enums, sql_enums, mappings, md_enums)
-        if mismatches:
-            print("[Harness] WARNING: Static Enum discrepancy found:")
-            for k, diff in mismatches.items():
-                print(f"  Concept '{k}':")
-                print(f"    OpenAPI:  {sorted(list(diff['openapi'])) if diff['openapi'] else '(missing)'}")
-                print(f"    SQL:      {sorted(list(diff['sql'])) if diff['sql'] else '(missing)'}")
-                print(f"    Markdown: {sorted(list(diff['markdown'])) if diff['markdown'] else '(missing)'}")
+    run_static_enum_check()
 
 
 def cmd_prepare_criteria(args: argparse.Namespace) -> None:
