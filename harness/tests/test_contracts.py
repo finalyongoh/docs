@@ -354,4 +354,39 @@ mappings:
         findings = run_contract_static_check_from_yaml("{}", "", "", str(yaml_path))
         self.assertEqual(len(findings), 0)
 
+    def test_openapi_parser_non_dict_safe(self):
+        from harness.validators.contracts import extract_openapi_enums
+        enums = extract_openapi_enums("[]")
+        self.assertEqual(enums, {})
+
+    def test_parse_contract_mappings_defensive_non_dict(self):
+        contracts_dir = self.test_dir / "harness" / "contracts"
+        contracts_dir.mkdir(parents=True, exist_ok=True)
+        yaml_path = contracts_dir / "contract_mappings_non_dict.yaml"
+        yaml_path.write_text("""
+mappings:
+  - "malformed string mapping"
+""", encoding="utf-8")
+        from harness.validators.contracts import run_contract_static_check_from_yaml
+        findings = run_contract_static_check_from_yaml("{}", "", "", str(yaml_path))
+        self.assertEqual(len(findings), 0)
+
+    def test_check_static_findings_tracked_malformed_findings(self):
+        findings_json_path = self.run_dir / "outputs" / "static_findings.json"
+        findings_json_path.write_text(json.dumps({
+            "findings": [
+                "malformed_finding_string",
+                {
+                    "severity": "Major" # missing id
+                }
+            ]
+        }), encoding="utf-8")
+        
+        from harness.runner import check_static_findings_tracked
+        try:
+            check_static_findings_tracked(self.run_dir, [])
+        except SystemExit:
+            self.fail("check_static_findings_tracked failed on malformed or missing id findings")
+
+
 

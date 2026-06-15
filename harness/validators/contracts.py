@@ -3,6 +3,8 @@ import re
 
 def extract_openapi_enums(content: str) -> dict[str, set[str]]:
     data = yaml.safe_load(content) or {}
+    if not isinstance(data, dict):
+        return {}
     enums = {}
     def traverse(d, parent_name=None):
         if isinstance(d, dict):
@@ -188,6 +190,8 @@ def run_contract_static_check_from_yaml(
     findings = []
     
     for mapping in mappings:
+        if not isinstance(mapping, dict):
+            continue
         mapping_id = mapping.get("id")
         severity = mapping.get("severity", "Major")
         sources = mapping.get("sources") or {}

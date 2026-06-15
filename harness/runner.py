@@ -459,10 +459,14 @@ def check_static_findings_tracked(rdir: Path, issues: list[dict]) -> None:
 
     findings = findings_data.get("findings", [])
     for finding in findings:
+        if not isinstance(finding, dict):
+            continue
         severity = finding.get("severity", "Major")
         if severity in {"Major", "Critical"}:
             finding_id = finding.get("id")
-            normalized_finding_id = norm(finding_id)
+            normalized_finding_id = norm(str(finding_id or ""))
+            if not normalized_finding_id:
+                continue
             tracked = False
             for issue in issues:
                 issue_id = norm(str(issue.get("id", "")))
