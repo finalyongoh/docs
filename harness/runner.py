@@ -13,6 +13,7 @@ from typing import Any
 import yaml
 
 from harness.validators.preflight import validate_yaml, validate_sql, validate_markdown
+from harness.validators.contracts import extract_openapi_enums, extract_sql_enums, extract_markdown_enums, compare_enums
 
 RUNNER_VERSION = "0.4.0"
 DEFAULT_ARTIFACTS = ["시스템정의서.md", "요구사항정의서.md", "유즈케이스.md", "시스템설계서.md"]
@@ -555,6 +556,25 @@ def cmd_prepare_review(args: argparse.Namespace) -> None:
     manifest["work_packets"]["review"] = path_record(packet, rdir)
     manifest["status"] = "review_prepared"
     write_manifest(rdir, manifest)
+
+    # Static Enum discrepancy check
+    openapi_file = artifact_root() / "openapi_draft.yaml"
+    sql_file = artifact_root() / "schema_draft.sql"
+    api_spec_file = artifact_root() / "API_SPEC.md"
+
+    if openapi_file.exists() and sql_file.exists() and api_spec_file.exists():
+        op_enums = extract_openapi_enums(openapi_file.read_text(encoding="utf-8"))
+        sql_enums = extract_sql_enums(sql_file.read_text(encoding="utf-8"))
+        md_enums = extract_markdown_enums(api_spec_file.read_text(encoding="utf-8"))
+
+        # Compare OpenAPI vs SQL vs MD
+        mappings = {"visibilityStatus": "visibility_status", "severity": "severity", "status": "status"}
+        mismatches = compare_enums(op_enums, sql_enums, mappings)
+        if mismatches:
+            print("[Harness] WARNING: Static Enum discrepancy found:")
+            for k, diff in mismatches.items():
+                print(f"  Concept '{k}': OpenAPI only: {diff['src_only']}, SQL only: {diff['target_only']}")
+
     print(f"[Harness] Review packet prepared: {packet}")
 
 
