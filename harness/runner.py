@@ -714,17 +714,18 @@ def cmd_record_review(args: argparse.Namespace) -> None:
     validate_review_data(data)
     outputs = rdir / "outputs"
     outputs.mkdir(exist_ok=True)
+    pass_name = args.pass_name
     targets = {
-        "review_result_json": get_revision_path(outputs / "review_result.json"),
-        "review_result": get_revision_path(outputs / "review_result.md"),
-        "fix_plan": get_revision_path(outputs / "fix_plan.md"),
+        f"review_{pass_name}_json": get_revision_path(outputs / f"review_{pass_name}.json"),
+        f"review_{pass_name}": get_revision_path(outputs / f"review_{pass_name}.md"),
+        f"fix_plan_{pass_name}": get_revision_path(outputs / f"fix_plan_{pass_name}.md"),
     }
-    safe_copy2(review_json_src, targets["review_result_json"])
-    safe_copy2(review_md_src, targets["review_result"])
-    safe_copy2(fix_plan_src, targets["fix_plan"])
+    safe_copy2(review_json_src, targets[f"review_{pass_name}_json"])
+    safe_copy2(review_md_src, targets[f"review_{pass_name}"])
+    safe_copy2(fix_plan_src, targets[f"fix_plan_{pass_name}"])
     for key, target in targets.items():
         record_manifest_output(manifest, key, path_record(target, rdir))
-    manifest["status"] = "reviewed"
+    manifest["status"] = f"{pass_name}_review_recorded"
     write_manifest(rdir, manifest)
     print(f"[Harness] Review outputs recorded: {outputs}")
 
@@ -1102,6 +1103,7 @@ def build_parser() -> argparse.ArgumentParser:
     record_review.add_argument("--review-json", required=True)
     record_review.add_argument("--review-md", required=True)
     record_review.add_argument("--fix-plan-md", required=True)
+    record_review.add_argument("--pass-name", required=True, choices=["product", "contract", "ai"])
 
     prep_fix = subparsers.add_parser("prepare-fix", help="Prepare fix packet for agent auto-fix/proposals")
     prep_fix.add_argument("--run-id")
