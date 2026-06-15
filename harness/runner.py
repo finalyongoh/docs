@@ -12,6 +12,8 @@ from typing import Any
 
 import yaml
 
+from harness.validators.preflight import validate_yaml, validate_sql, validate_markdown
+
 RUNNER_VERSION = "0.4.0"
 DEFAULT_ARTIFACTS = ["시스템정의서.md", "요구사항정의서.md", "유즈케이스.md", "시스템설계서.md"]
 PROMPT_FILES = {
@@ -523,6 +525,18 @@ def cmd_prepare_review(args: argparse.Namespace) -> None:
     missing = [filename for filename in files if not (artifact_root() / filename).exists()]
     if missing:
         raise SystemExit("[Error] Missing artifact files: " + ", ".join(missing))
+    for filename in files:
+        path = artifact_root() / filename
+        content = path.read_text(encoding="utf-8")
+        if filename.endswith(".yaml") or filename.endswith(".yml"):
+            if not validate_yaml(content):
+                raise SystemExit(f"[Error] YAML Preflight check failed for {filename}")
+        elif filename.endswith(".sql"):
+            if not validate_sql(content):
+                raise SystemExit(f"[Error] SQL Preflight check failed for {filename}")
+        elif filename.endswith(".md"):
+            if not validate_markdown(content):
+                raise SystemExit(f"[Error] Markdown Preflight check failed for {filename}")
     rdir = run_dir(run_id)
     if rdir.exists():
         raise SystemExit(f"[Error] Run already exists and is immutable: {rdir}")
@@ -678,6 +692,19 @@ def cmd_prepare_recheck(args: argparse.Namespace) -> None:
     if recheck_input_dir.exists():
         raise SystemExit(f"[Error] Recheck inputs already exist and are immutable: {recheck_input_dir}")
     recheck_input_dir.mkdir()
+    for item in manifest.get("inputs", []):
+        filename = item["name"]
+        path = artifact_root() / filename
+        content = path.read_text(encoding="utf-8")
+        if filename.endswith(".yaml") or filename.endswith(".yml"):
+            if not validate_yaml(content):
+                raise SystemExit(f"[Error] YAML Preflight check failed for {filename}")
+        elif filename.endswith(".sql"):
+            if not validate_sql(content):
+                raise SystemExit(f"[Error] SQL Preflight check failed for {filename}")
+        elif filename.endswith(".md"):
+            if not validate_markdown(content):
+                raise SystemExit(f"[Error] Markdown Preflight check failed for {filename}")
     artifacts = ""
     recheck_inputs = []
     for item in manifest.get("inputs", []):
