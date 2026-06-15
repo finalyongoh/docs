@@ -256,6 +256,35 @@ def validate_review_data(data: dict[str, Any], allow_legacy_defaults: bool = Fal
     validate_required(data.get("suggestions", []), FIX_FIELDS, "suggestions")
     if allow_legacy_defaults:
         normalize_suggestion_risk_defaults(data)
+    
+    for index, item in enumerate(data.get("issues", [])):
+        loc = item.get("location")
+        if allow_legacy_defaults and isinstance(loc, str):
+            loc = {
+                "file": loc,
+                "line_start": 0,
+                "line_end": 0,
+                "text_snippet": ""
+            }
+            item["location"] = loc
+            
+        if not isinstance(loc, dict):
+            raise SystemExit(f"[Error] issues[{index}] location must be a dictionary")
+            
+        loc_fields = ["file", "line_start", "line_end", "text_snippet"]
+        missing_loc = [f for f in loc_fields if f not in loc]
+        if missing_loc:
+            raise SystemExit(f"[Error] issues[{index}] location missing fields: {', '.join(missing_loc)}")
+            
+        if not isinstance(loc.get("file"), str):
+            raise SystemExit(f"[Error] issues[{index}] location.file must be a string")
+        if not isinstance(loc.get("line_start"), int) or isinstance(loc.get("line_start"), bool):
+            raise SystemExit(f"[Error] issues[{index}] location.line_start must be an integer")
+        if not isinstance(loc.get("line_end"), int) or isinstance(loc.get("line_end"), bool):
+            raise SystemExit(f"[Error] issues[{index}] location.line_end must be an integer")
+        if not isinstance(loc.get("text_snippet"), str):
+            raise SystemExit(f"[Error] issues[{index}] location.text_snippet must be a string")
+
     for index, item in enumerate(data.get("suggestions", [])):
         missing = [field for field in FIX_RISK_FIELDS if field not in item]
         if missing:
@@ -408,7 +437,7 @@ Review the artifacts using the criteria. Produce `review_result.md`, `review_res
 ## Output JSON Contract
 ```json
 {{
-  "issues": [{{"id":"string","category":"문제 | 확인 질문 | 제안","severity":"Critical | Major | Minor | Suggestion","view":"충분성 | 명확성 | 정합성 | 실행 가능성 | 적정성","location":"string","summary":"string","reason":"string","impact":"string","recommendation":"string","recheck_condition":"string"}}],
+  "issues": [{{"id":"string","category":"문제 | 확인 질문 | 제안","severity":"Critical | Major | Minor | Suggestion","view":"충분성 | 명확성 | 정합성 | 실행 가능성 | 적정성","location":{{"file":"string","line_start":0,"line_end":0,"text_snippet":"string"}},"summary":"string","reason":"string","impact":"string","recommendation":"string","recheck_condition":"string"}}],
   "suggestions": [{{"id":"string","linked_issue_id":"string","target_artifact":"string","change_type":"추가 | 명확화 | 삭제 | 분리 | 재구성 | 검증 필요","proposed_change":"string","example":"string","rationale":"string","expected_effect":"string","recheck_condition":"string","change_risk":"auto_fix | approval_required | question_required","change_group_id":"string","risk_reason":"string","affected_areas":["docs_only | product_scope | system_design | api | db | auth | security | mvp | implementation_cost"],"requires_human_approval":false}}]
 }}
 ```

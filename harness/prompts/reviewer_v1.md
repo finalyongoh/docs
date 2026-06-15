@@ -21,7 +21,11 @@
      category: "문제 | 확인 질문 | 제안"
      severity: "Critical | Major | Minor | Suggestion"
      view: "충분성 | 명확성 | 정합성 | 실행 가능성 | 적정성"
-     location: "산출물명 > 섹션명"
+     location:
+       file: "산출물명"
+       line_start: 123
+       line_end: 125
+       text_snippet: "실제 매칭되는 텍스트 본문 일부"
      summary: "짧은 문제 요약"
      reason: "왜 문제라고 보았는지 근거"
      impact: "방치할 시 개발/일정/품질에 미칠 구체적 영향"

@@ -47,3 +47,8 @@
 ### v1.0 (2026-06-14)
 - **설명**: run `run_20260612_001`의 승인된 기준 변경 제안을 적용.
 - **근거 문서**: `harness/runs/run_20260612_001/proposals/criteria_change_proposal.md`
+
+### v1.1 (2026-06-15)
+- **설명**: 이슈 등급 평가의 통일성을 위한 severity rubric 정의 추가.
+- **업데이트 요약**: Critical, Major, Minor, Suggestion에 대한 등급 분류 기준(`severity_rubric`)을 신설하고 명문화함.
+
