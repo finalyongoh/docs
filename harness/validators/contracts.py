@@ -4,20 +4,36 @@ import re
 def extract_openapi_enums(content: str) -> dict[str, set[str]]:
     data = yaml.safe_load(content) or {}
     enums = {}
-    def traverse(d):
-        if not isinstance(d, dict):
-            return
-        for k, v in d.items():
-            if k == "enum" and isinstance(v, list):
-                pass
-            elif isinstance(v, dict):
-                if "enum" in v and isinstance(v["enum"], list):
-                    enums[k] = set(v["enum"])
-                traverse(v)
-            elif isinstance(v, list):
-                for item in v:
-                    traverse(item)
-    traverse(data)
+    def traverse(d, parent_name=None):
+        if isinstance(d, dict):
+            if "enum" in d and isinstance(d["enum"], list):
+                if parent_name:
+                    enums[parent_name] = set(d["enum"])
+            
+            for k, v in d.items():
+                if k == "properties" and isinstance(v, dict) and parent_name:
+                    for prop_name, prop_val in v.items():
+                        if isinstance(prop_val, dict) and "enum" in prop_val and isinstance(prop_val["enum"], list):
+                            enums[f"{parent_name}.{prop_name}"] = set(prop_val["enum"])
+                
+                new_parent = k if not parent_name else parent_name
+                if isinstance(v, dict):
+                    traverse(v, new_parent)
+                elif isinstance(v, list):
+                    for item in v:
+                        traverse(item, parent_name)
+        elif isinstance(d, list):
+            for item in d:
+                traverse(item, parent_name)
+
+    schemas = data.get("components", {}).get("schemas", {})
+    for schema_name, schema_val in schemas.items():
+        if isinstance(schema_val, dict):
+            if "enum" in schema_val and isinstance(schema_val["enum"], list):
+                enums[schema_name] = set(schema_val["enum"])
+            else:
+                traverse(schema_val, schema_name)
+        
     return enums
 
 def extract_sql_enums(content: str) -> dict[str, set[str]]:
@@ -27,33 +43,79 @@ def extract_sql_enums(content: str) -> dict[str, set[str]]:
         val_set = {v.strip().strip("'").strip('"') for v in vals.split(",")}
         enums[name] = val_set
     
-    check_matches = re.findall(r"(?i)check\s*\(\s*(\w+)\s+in\s*\(([^)]+)\)\s*\)", content)
-    for col, vals in check_matches:
-        val_set = {v.strip().strip("'").strip('"') for v in vals.split(",")}
-        enums[col] = val_set
+    table_blocks = re.findall(r"(?i)create\s+table\s+(\w+)\s*\(([^;]+)\);", content)
+    for table_name, table_body in table_blocks:
+        check_matches = re.findall(r"(?i)check\s*\(\s*(\w+)\s+in\s*\(([^)]+)\)\s*\)", table_body)
+        for col, vals in check_matches:
+            val_set = {v.strip().strip("'").strip('"') for v in vals.split(",")}
+            enums[f"{table_name}.{col}"] = val_set
     return enums
 
 def extract_markdown_enums(content: str) -> dict[str, set[str]]:
     enums = {}
     lines = content.splitlines()
+    dto_name = "Unknown"
+    
+    field_idx = 1
+    type_idx = 2
+    val_idx = 4
+    
     for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("### "):
+            dto_name = stripped.replace("### ", "").strip()
+            continue
+            
         parts = line.split("|")
         if len(parts) < 3:
             continue
-        field_name = parts[1].strip().strip("`").strip()
+            
+        if all(re.match(r"^[-:\s]*$", p) for p in parts[1:-1] if p.strip()):
+            continue
+            
+        clean_parts = [p.strip() for p in parts]
+        lower_parts = [p.lower() for p in clean_parts]
+        is_header = False
+        for idx, col in enumerate(lower_parts):
+            if col in ["필드명", "field", "name", "필드"]:
+                field_idx = idx
+                is_header = True
+            elif col in ["타입", "type"]:
+                type_idx = idx
+                is_header = True
+            elif col in ["설명", "description", "values", "allowed values"]:
+                val_idx = idx
+                is_header = True
+        
+        if is_header:
+            continue
+            
+        curr_field_idx = field_idx
+        curr_val_idx = val_idx
+        curr_type_idx = type_idx
+        
+        if len(clean_parts) < 5:
+            curr_field_idx = 1
+            curr_val_idx = 2
+            curr_type_idx = 2
+            
+        if len(clean_parts) <= max(curr_field_idx, curr_val_idx):
+            continue
+            
+        field_name = clean_parts[curr_field_idx].strip("`").strip()
         if not re.search(r"(?:Status|severity|status)$", field_name, re.IGNORECASE):
             continue
-        
-        # Determine where the values are
-        if len(parts) >= 5 and parts[2].strip().strip("`").strip().lower() == "enum":
-            values_str = parts[4]
+            
+        field_type = clean_parts[curr_type_idx].strip("`").strip().lower()
+        if field_type == "enum" or len(clean_parts) < 5:
+            values_str = clean_parts[curr_val_idx]
         else:
-            values_str = parts[2]
+            values_str = clean_parts[curr_val_idx]
             
         vals = {v.strip() for v in re.split(r",|\s", values_str) if v.strip()}
-        # Only keep if they are valid identifier-like values (no Korean characters, etc.)
         if vals and all(re.match(r"^[A-Za-z0-9_]+$", v) for v in vals):
-            enums[field_name] = vals
+            enums[f"{dto_name}.{field_name}"] = vals
+            
     return enums
 
 def compare_enums(
@@ -68,7 +130,6 @@ def compare_enums(
         sql_vals = sql_enums.get(sql_key, set())
         
         if md_enums is None:
-            # Two-way comparison: OpenAPI vs SQL
             if op_vals != sql_vals:
                 mismatches[op_key] = {
                     "op_key": op_key,
@@ -78,7 +139,6 @@ def compare_enums(
                     "markdown": set()
                 }
         else:
-            # Three-way comparison: OpenAPI vs SQL vs Markdown
             md_vals = md_enums.get(op_key, set())
             if not md_vals:
                 md_vals = md_enums.get(op_key.lower(), set())

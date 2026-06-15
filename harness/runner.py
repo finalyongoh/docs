@@ -568,7 +568,13 @@ def cmd_prepare_review(args: argparse.Namespace) -> None:
         md_enums = extract_markdown_enums(api_spec_file.read_text(encoding="utf-8"))
 
         # Compare OpenAPI vs SQL vs MD
-        mappings = {"visibilityStatus": "visibility_status", "severity": "severity", "status": "status"}
+        mappings = {
+            "RepositoryDetailResponse.visibilityStatus": "repositories.visibility_status",
+            "RiskSignalDto.severity": "risk_signals.severity",
+            "UserResponse.status": "users.status",
+            "CommentResponse.status": "comments.status",
+            "ReadStatusResponse.status": "read_statuses.status"
+        }
         mismatches = compare_enums(op_enums, sql_enums, mappings, md_enums)
         if mismatches:
             print("[Harness] WARNING: Static Enum discrepancy found:")
