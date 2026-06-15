@@ -469,7 +469,7 @@ Recheck only existing issues against current artifacts. Produce `recheck_result.
 ## Output JSON Contract
 ```json
 {{
-  "recheck_results": [{{"issue_id":"string","status":"resolved | partially_resolved | unresolved | new_issue | pending","recheck_condition":"string","finding":"string","rationale":"string","action_required":"string"}}]
+  "recheck_results": [{{"issue_id":"string","status":"resolved | partially_resolved | unresolved | new_issue | pending","recheck_condition":"string","atomic_conditions":[{{"condition":"string","passed":true}}],"finding":"string","rationale":"string","action_required":"string"}}]
 }}
 ```
 
