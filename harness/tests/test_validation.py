@@ -1,3 +1,5 @@
+import sys
+from unittest import mock
 import unittest
 from harness.runner import validate_review_data
 
@@ -105,3 +107,22 @@ class TestValidation(unittest.TestCase):
         }
         with self.assertRaises(SystemExit):
             validate_review_data(data, allow_legacy_defaults=False)
+
+
+class TestDependencyGuard(unittest.TestCase):
+    def test_jsonschema_import_failure(self):
+        original_runner = sys.modules.get('harness.runner')
+        try:
+            with mock.patch.dict(sys.modules, {'jsonschema': None}):
+                if 'harness.runner' in sys.modules:
+                    del sys.modules['harness.runner']
+                with self.assertRaises(SystemExit) as cm:
+                    # Force re-importing runner or trigger check
+                    from harness.runner import main
+                    main(["--help"])
+                self.assertIn("jsonschema", str(cm.exception))
+                self.assertIn("not installed", str(cm.exception))
+        finally:
+            if original_runner is not None:
+                sys.modules['harness.runner'] = original_runner
+

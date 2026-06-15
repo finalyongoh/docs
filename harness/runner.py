@@ -12,6 +12,15 @@ from typing import Any
 
 import yaml
 
+try:
+    import jsonschema
+except ImportError:
+    raise SystemExit(
+        "[Error] Required dependency 'jsonschema' is not installed.\n"
+        "Install project dependencies before running the harness."
+    )
+
+
 from harness.validators.preflight import validate_yaml, validate_sql, validate_markdown
 from harness.validators.contracts import extract_openapi_enums, extract_sql_enums, extract_markdown_enums, compare_enums
 from harness.validators.git_diff import get_git_diff_files, verify_changed_files
