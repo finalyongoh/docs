@@ -656,16 +656,31 @@ def cmd_prepare_review(args: argparse.Namespace) -> None:
     (rdir / "proposals").mkdir()
     inputs = snapshot_inputs(files, rdir)
     manifest = build_manifest(run_id, "review", inputs, criteria_path, criteria, ["reviewer", "fix_suggester"])
-    packet = rdir / "work" / "review_packet.md"
-    packet.write_text(render_review_packet(run_id, criteria_text, read_artifacts_from_run(rdir, inputs)), encoding="utf-8")
-    manifest["work_packets"]["review"] = path_record(packet, rdir)
+    
+    groups = {
+        "product": ["시스템정의서.md", "요구사항정의서.md", "유즈케이스.md", "MVP_SCOPE.md"],
+        "contract": ["API_SPEC.md", "openapi_draft.yaml", "DB_SCHEMA.md", "schema_draft.sql"],
+        "ai": ["AI_ANALYSIS_SPEC.md"]
+    }
+
+    for group_name, group_files in groups.items():
+        group_inputs = [item for item in inputs if item["name"] in group_files]
+        if not group_inputs:
+            continue
+        packet = rdir / "work" / f"review_packet_{group_name}.md"
+        packet.write_text(render_review_packet(run_id, criteria_text, read_artifacts_from_run(rdir, group_inputs)), encoding="utf-8")
+        manifest["work_packets"][f"review_{group_name}"] = path_record(packet, rdir)
+
     manifest["status"] = "review_prepared"
     write_manifest(rdir, manifest)
 
     # Static Enum discrepancy check
     run_static_enum_check()
 
-    print(f"[Harness] Review packet prepared: {packet}")
+    for group_name in groups:
+        if f"review_{group_name}" in manifest["work_packets"]:
+            p_path = rdir / manifest["work_packets"][f"review_{group_name}"]["path"]
+            print(f"[Harness] Review packet prepared: {p_path}")
 
 
 def cmd_record_review(args: argparse.Namespace) -> None:
