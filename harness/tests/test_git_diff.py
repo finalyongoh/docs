@@ -102,16 +102,55 @@ class TestCmdRecordFixHashVerification(unittest.TestCase):
             fix_log_md=str(fix_md_path),
         )
 
-    def _base_patches(self, rdir, mock_diff_return=None):
+    def _base_patches(self, rdir, mock_diff_return=None, baseline_sha="b" * 64):
         """Return patch context managers for standard boilerplate mocks."""
         if mock_diff_return is None:
             mock_diff_return = []
+        outputs = rdir / "outputs"
+        outputs.mkdir(exist_ok=True)
+        review_json = outputs / "review_result.json"
+        review_json.write_text(json.dumps({
+            "issues": [],
+            "suggestions": [{
+                "id": "s1",
+                "linked_issue_id": "i1",
+                "target_artifact": "foo.md",
+                "allowed_files": ["artifacts/current/foo.md"],
+                "change_type": "명확화",
+                "proposed_change": "change",
+                "example": "example",
+                "rationale": "rationale",
+                "expected_effect": "effect",
+                "recheck_condition": "condition",
+                "change_risk": "auto_fix",
+                "change_group_id": "g1",
+                "risk_reason": "reason",
+                "affected_areas": ["docs_only"],
+                "requires_human_approval": False,
+            }]
+        }), encoding="utf-8")
+        manifest = {
+            "outputs": {
+                "review_result_json": {
+                    "path": "outputs/review_result.json",
+                    "sha256": sha256_of(review_json.read_bytes()),
+                }
+            },
+            "fix_baseline": [{
+                "name": "foo.md",
+                "path": "artifacts/current/foo.md",
+                "source_path": "artifacts/current/foo.md",
+                "sha256": baseline_sha,
+            }],
+            "fixes": [],
+        }
         return [
             patch("harness.runner.resolve_run_id", return_value="run_test"),
             patch("harness.runner.get_run_dir_or_bridge", return_value=rdir),
-            patch("harness.runner.read_manifest", return_value={"outputs": {}, "fixes": []}),
+            patch("harness.runner.read_manifest", return_value=manifest),
             patch("harness.runner.write_manifest"),
-            patch("harness.validators.git_diff.get_git_diff_files", return_value=mock_diff_return),
+            patch("harness.runner.get_git_diff_files", return_value=mock_diff_return),
+            patch("harness.runner.verify_changed_files", return_value=True),
         ]
 
     def test_fails_when_fixes_list_is_empty(self):
@@ -129,7 +168,7 @@ class TestCmdRecordFixHashVerification(unittest.TestCase):
             fix_md.write_text("dummy", encoding="utf-8")
 
             patches = self._base_patches(rdir)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
                 with self.assertRaises(SystemExit) as ctx:
                     cmd_record_fix(self._make_args(fix_json, fix_md))
             self.assertIn("at least 1 fix", str(ctx.exception))
@@ -160,8 +199,8 @@ class TestCmdRecordFixHashVerification(unittest.TestCase):
             fix_md = tmpdir / "fix.md"
             fix_md.write_text("dummy", encoding="utf-8")
 
-            patches = self._base_patches(rdir)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            patches = self._base_patches(rdir, baseline_sha=same_hash)
+            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
                 with self.assertRaises(SystemExit) as ctx:
                     cmd_record_fix(self._make_args(fix_json, fix_md))
             self.assertIn("before_sha256 == after_sha256", str(ctx.exception))
@@ -203,8 +242,8 @@ class TestCmdRecordFixHashVerification(unittest.TestCase):
             fix_md.write_text("dummy", encoding="utf-8")
 
             # Patch root_dir() to point to tmpdir so the file lookup works
-            patches = self._base_patches(rdir)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            patches = self._base_patches(rdir, baseline_sha=before_sha)
+            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
                 with patch("harness.runner.root_dir", return_value=tmpdir):
                     with self.assertRaises(SystemExit) as ctx:
                         cmd_record_fix(self._make_args(fix_json, fix_md))
@@ -243,8 +282,8 @@ class TestCmdRecordFixHashVerification(unittest.TestCase):
             fix_md = tmpdir / "fix.md"
             fix_md.write_text("dummy", encoding="utf-8")
 
-            patches = self._base_patches(rdir)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            patches = self._base_patches(rdir, baseline_sha=before_sha)
+            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
                 with patch("harness.runner.root_dir", return_value=tmpdir):
                     # Should NOT raise
                     cmd_record_fix(self._make_args(fix_json, fix_md))
@@ -271,7 +310,7 @@ class TestCmdRecordFixHashVerification(unittest.TestCase):
             fix_md.write_text("dummy", encoding="utf-8")
 
             patches = self._base_patches(rdir)
-            with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
                 # Should NOT raise
                 cmd_record_fix(self._make_args(fix_json, fix_md))
 
@@ -289,6 +328,49 @@ class TestCmdRecordFixGitDiffIntegration(unittest.TestCase):
         self.test_dir_path = Path(self.test_dir.name)
         self.rdir = self.test_dir_path / "run_123"
         self.rdir.mkdir()
+        artifact = self.test_dir_path / "artifacts" / "current" / "요구사항정의서.md"
+        artifact.parent.mkdir(parents=True)
+        artifact.write_text("after", encoding="utf-8")
+        self.after_sha = sha256_of(artifact.read_bytes())
+        self.before_sha = "baseline"
+        outputs = self.rdir / "outputs"
+        outputs.mkdir()
+        review_json = outputs / "review_result.json"
+        review_json.write_text(json.dumps({
+            "issues": [],
+            "suggestions": [{
+                "id": "sugg_001",
+                "linked_issue_id": "issue_001",
+                "target_artifact": "요구사항정의서.md",
+                "allowed_files": ["artifacts/current/요구사항정의서.md"],
+                "change_type": "명확화",
+                "proposed_change": "change",
+                "example": "example",
+                "rationale": "rationale",
+                "expected_effect": "effect",
+                "recheck_condition": "condition",
+                "change_risk": "auto_fix",
+                "change_group_id": "group_001",
+                "risk_reason": "reason",
+                "affected_areas": ["docs_only"],
+                "requires_human_approval": False,
+            }]
+        }), encoding="utf-8")
+        self.manifest = {
+            "outputs": {
+                "review_result_json": {
+                    "path": "outputs/review_result.json",
+                    "sha256": sha256_of(review_json.read_bytes()),
+                }
+            },
+            "fix_baseline": [{
+                "name": "요구사항정의서.md",
+                "path": "artifacts/current/요구사항정의서.md",
+                "source_path": "artifacts/current/요구사항정의서.md",
+                "sha256": self.before_sha,
+            }],
+            "fixes": [],
+        }
 
         self.fix_json = self.test_dir_path / "fix.json"
         self.fix_json.write_text(json.dumps({
@@ -297,7 +379,11 @@ class TestCmdRecordFixGitDiffIntegration(unittest.TestCase):
                 "suggestion_ids": ["sugg_001"],
                 "change_risk": "auto_fix",
                 "status": "auto_applied",
-                "affected_files": [],
+                "affected_files": [{
+                    "path": "artifacts/current/요구사항정의서.md",
+                    "before_sha256": self.before_sha,
+                    "after_sha256": self.after_sha,
+                }],
                 "rationale": "minimal mock fix log entry"
             }]
         }), encoding="utf-8")
@@ -309,12 +395,16 @@ class TestCmdRecordFixGitDiffIntegration(unittest.TestCase):
 
     @patch("harness.runner.resolve_run_id", return_value="run_123")
     @patch("harness.runner.write_manifest")
-    @patch("harness.runner.read_manifest", return_value={"outputs": {}, "fixes": []})
+    @patch("harness.runner.read_manifest")
     @patch("harness.validators.git_diff.get_git_diff_files",
            return_value=["artifacts/current/요구사항정의서.md"])
-    def test_record_fix_allowed_file(self, mock_diff, mock_manifest, mock_write, mock_run_id):
+    @patch("harness.runner.get_git_diff_files",
+           return_value=["artifacts/current/요구사항정의서.md"])
+    def test_record_fix_allowed_file(self, mock_runner_diff, mock_validator_diff, mock_manifest, mock_write, mock_run_id):
         """Files inside artifacts/current/ are allowed — cmd_record_fix should succeed."""
-        with patch("harness.runner.get_run_dir_or_bridge", return_value=self.rdir):
+        mock_manifest.return_value = self.manifest
+        with patch("harness.runner.get_run_dir_or_bridge", return_value=self.rdir), \
+             patch("harness.runner.root_dir", return_value=self.test_dir_path):
             args = argparse.Namespace(
                 run_id="run_123",
                 fix_log_json=str(self.fix_json),
@@ -325,12 +415,16 @@ class TestCmdRecordFixGitDiffIntegration(unittest.TestCase):
 
     @patch("harness.runner.resolve_run_id", return_value="run_123")
     @patch("harness.runner.write_manifest")
-    @patch("harness.runner.read_manifest", return_value={"outputs": {}, "fixes": []})
+    @patch("harness.runner.read_manifest")
     @patch("harness.validators.git_diff.get_git_diff_files",
            return_value=["harness/runner.py"])
-    def test_record_fix_unauthorized_file_raises(self, mock_diff, mock_manifest, mock_write, mock_run_id):
+    @patch("harness.runner.get_git_diff_files",
+           return_value=["harness/runner.py"])
+    def test_record_fix_unauthorized_file_raises(self, mock_runner_diff, mock_validator_diff, mock_manifest, mock_write, mock_run_id):
         """Files outside artifacts/current/ cause cmd_record_fix to raise SystemExit."""
-        with patch("harness.runner.get_run_dir_or_bridge", return_value=self.rdir):
+        mock_manifest.return_value = self.manifest
+        with patch("harness.runner.get_run_dir_or_bridge", return_value=self.rdir), \
+             patch("harness.runner.root_dir", return_value=self.test_dir_path):
             args = argparse.Namespace(
                 run_id="run_123",
                 fix_log_json=str(self.fix_json),

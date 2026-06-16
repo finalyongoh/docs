@@ -380,6 +380,7 @@ class TestRevision(unittest.TestCase):
                 "id": "prod_fix_1",
                 "linked_issue_id": "prod_issue_1",
                 "target_artifact": "API_SPEC.md",
+                "allowed_files": ["artifacts/current/API_SPEC.md"],
                 "change_type": "명확화",
                 "proposed_change": "proposed1",
                 "example": "example1",
@@ -426,6 +427,7 @@ class TestRevision(unittest.TestCase):
                 "id": "contract_fix_1",
                 "linked_issue_id": "contract_issue_1",
                 "target_artifact": "openapi_draft.yaml",
+                "allowed_files": ["artifacts/current/openapi_draft.yaml"],
                 "change_type": "명확화",
                 "proposed_change": "proposed2",
                 "example": "example2",
@@ -567,6 +569,7 @@ class TestRevision(unittest.TestCase):
                 "id": "prod_fix_1",
                 "linked_issue_id": "prod_issue_1",
                 "target_artifact": "API_SPEC.md",
+                "allowed_files": ["artifacts/current/API_SPEC.md"],
                 "change_type": "명확화",
                 "proposed_change": "proposed1",
                 "example": "example1",
@@ -646,5 +649,4 @@ class TestRevision(unittest.TestCase):
         self.assertIn("## 2. Recommended Suggestions", merged_md)
         self.assertIn("prod_fix_1", merged_md)
         self.assertIn("API_SPEC.md", merged_md)
-
 

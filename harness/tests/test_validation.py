@@ -31,6 +31,7 @@ class TestValidation(unittest.TestCase):
                     "id": "suggestion_001",
                     "linked_issue_id": "issue_001",
                     "target_artifact": "시스템설계서.md",
+                    "allowed_files": ["artifacts/current/시스템설계서.md"],
                     "change_type": "추가",
                     "proposed_change": "change",
                     "example": "example",
@@ -69,6 +70,7 @@ class TestValidation(unittest.TestCase):
                     "id": "suggestion_001",
                     "linked_issue_id": "issue_001",
                     "target_artifact": "시스템설계서.md",
+                    "allowed_files": ["artifacts/current/시스템설계서.md"],
                     "change_type": "추가",
                     "proposed_change": "change",
                     "example": "example",
@@ -271,6 +273,7 @@ class TestValidation(unittest.TestCase):
                     "id": "suggestion_001",
                     "linked_issue_id": "issue_001",
                     "target_artifact": "시스템설계서.md",
+                    "allowed_files": ["artifacts/current/시스템설계서.md"],
                     "change_type": "추가",
                     "proposed_change": "change",
                     "example": "example",
@@ -330,4 +333,3 @@ class TestDependencyGuard(unittest.TestCase):
         finally:
             if original_runner is not None:
                 sys.modules['harness.runner'] = original_runner
-

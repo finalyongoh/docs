@@ -63,6 +63,11 @@
           "id": { "type": "string" },
           "linked_issue_id": { "type": "string" },
           "target_artifact": { "type": "string" },
+          "allowed_files": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 1
+          },
           "change_type": { "type": "string" },
           "proposed_change": { "type": "string" },
           "example": { "type": "string" },
@@ -78,7 +83,7 @@
           },
           "requires_human_approval": { "type": "boolean" }
         },
-        "required": ["id", "linked_issue_id", "target_artifact", "change_type", "proposed_change", "example", "rationale", "expected_effect", "recheck_condition", "change_risk", "change_group_id", "risk_reason", "affected_areas", "requires_human_approval"]
+        "required": ["id", "linked_issue_id", "target_artifact", "allowed_files", "change_type", "proposed_change", "example", "rationale", "expected_effect", "recheck_condition", "change_risk", "change_group_id", "risk_reason", "affected_areas", "requires_human_approval"]
       }
     }
   },

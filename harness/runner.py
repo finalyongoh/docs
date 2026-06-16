@@ -323,6 +323,10 @@ def validate_required(items: list[dict[str, Any]], fields: list[str], label: str
 def normalize_suggestion_risk_defaults(data: dict[str, Any]) -> None:
     for item in data.get("suggestions", []):
         if isinstance(item, dict):
+            if "allowed_files" not in item:
+                target = str(item.get("target_artifact", "")).split(">")[0].strip()
+                if target:
+                    item["allowed_files"] = [f"artifacts/current/{target}"]
             if any(field not in item for field in FIX_RISK_FIELDS):
                 item.setdefault("change_risk", "question_required")
                 item.setdefault("change_group_id", str(item.get("linked_issue_id", item.get("id", "ungrouped"))))
@@ -356,6 +360,8 @@ def validate_review_data(data: dict[str, Any], allow_legacy_defaults: bool = Fal
     # Load schema
     try:
         schema_path = root_dir() / "harness" / "schemas" / "review_result.schema.json"
+        if not schema_path.exists():
+            schema_path = Path(__file__).resolve().parent / "schemas" / "review_result.schema.json"
         with open(schema_path, "r", encoding="utf-8") as f:
             schema = json.load(f)
     except Exception as e:
@@ -380,6 +386,8 @@ def validate_review_data(data: dict[str, Any], allow_legacy_defaults: bool = Fal
     for index, item in enumerate(data.get("suggestions", [])):
         if not item.get("affected_areas"):
             raise SystemExit(f"[Error] suggestions[{index}] affected_areas must be a non-empty list")
+        if not item.get("allowed_files"):
+            raise SystemExit(f"[Error] suggestions[{index}] allowed_files must be a non-empty list")
         expected_approval = item.get("change_risk") == "approval_required"
         if bool(item.get("requires_human_approval")) != expected_approval:
             raise SystemExit(f"[Error] suggestions[{index}] requires_human_approval must match change_risk")
@@ -411,6 +419,8 @@ def validate_recheck_data(data: dict[str, Any]) -> None:
 
     try:
         schema_path = root_dir() / "harness" / "schemas" / "recheck_result.schema.json"
+        if not schema_path.exists():
+            schema_path = Path(__file__).resolve().parent / "schemas" / "recheck_result.schema.json"
         with open(schema_path, "r", encoding="utf-8") as f:
             schema = json.load(f)
     except Exception as e:
@@ -556,8 +566,146 @@ def current_artifact_records(inputs: list[dict[str, str]]) -> list[dict[str, str
         path = artifact_root() / name
         if not path.exists():
             raise SystemExit(f"[Error] Current artifact not found: {path}")
-        records.append({"name": name, "path": str(path.relative_to(root_dir())), "sha256": sha256_file(path)})
+        source_path = str(path.relative_to(root_dir()))
+        records.append({"name": name, "path": source_path, "source_path": source_path, "sha256": sha256_file(path)})
     return records
+
+
+def assert_merged_review_fresh(manifest: dict[str, Any], rdir: Path) -> None:
+    review_ref = get_output_ref(manifest, "review_merged_json")
+    if not review_ref:
+        return
+    for item in review_ref.get("merged_from", []):
+        rel_path = item.get("path")
+        expected_sha = item.get("sha256")
+        if not rel_path or not expected_sha:
+            raise SystemExit("[Error] review_merged_json merged_from entry is missing path or sha256.")
+        pass_path = rdir / rel_path
+        if not pass_path.exists():
+            raise SystemExit(f"[Error] Merged review source not found: {rel_path}")
+        actual_sha = sha256_file(pass_path)
+        if actual_sha != expected_sha:
+            raise SystemExit(
+                f"[Error] Merged review is stale: {rel_path} sha256 changed "
+                f"from {expected_sha} to {actual_sha}."
+            )
+
+
+def load_current_review_data(manifest: dict[str, Any], rdir: Path) -> dict[str, Any]:
+    review_ref = get_output_ref(manifest, "review_merged_json") or get_output_ref(manifest, "review_result_json")
+    if not review_ref:
+        raise SystemExit("[Error] Review must be recorded and merged before this command.")
+    if isinstance(review_ref, str):
+        review_path = review_ref
+    else:
+        review_path = review_ref["path"]
+    review_json = rdir / review_path
+    if not review_json.exists():
+        raise SystemExit(f"[Error] Review JSON not found: {review_json}")
+    return json.loads(review_json.read_text(encoding="utf-8"))
+
+
+def suggestion_allowed_files(review_data: dict[str, Any]) -> dict[str, set[str]]:
+    allowed_by_id: dict[str, set[str]] = {}
+    for suggestion in review_data.get("suggestions", []):
+        sid = suggestion.get("id")
+        allowed = suggestion.get("allowed_files", [])
+        if sid:
+            allowed_by_id[str(sid)] = {str(path) for path in allowed}
+    return allowed_by_id
+
+
+def fix_baseline_by_path(manifest: dict[str, Any]) -> dict[str, str]:
+    baseline = manifest.get("fix_baseline")
+    if not isinstance(baseline, list) or not baseline:
+        raise SystemExit("[Error] Missing manifest fix_baseline. Run prepare-fix before record-fix.")
+    mapping = {}
+    for item in baseline:
+        path = item.get("source_path") or item.get("path")
+        sha = item.get("sha256")
+        if path and sha:
+            mapping[str(path)] = str(sha)
+    return mapping
+
+
+def validate_fix_log_against_manifest(data: dict[str, Any], manifest: dict[str, Any], rdir: Path) -> None:
+    review_data = load_current_review_data(manifest, rdir)
+    validate_review_data(review_data, allow_legacy_defaults=True)
+    allowed_by_id = suggestion_allowed_files(review_data)
+    baseline = fix_baseline_by_path(manifest)
+    affected_paths = set()
+
+    for i, fix in enumerate(data.get("fixes", [])):
+        allowed_files: set[str] = set()
+        for sid in fix.get("suggestion_ids", []):
+            if sid not in allowed_by_id:
+                raise SystemExit(f"[Error] fixes[{i}] references unknown suggestion_id: {sid}")
+            allowed_files.update(allowed_by_id[sid])
+        for j, file_entry in enumerate(fix.get("affected_files", [])):
+            if not isinstance(file_entry, dict):
+                raise SystemExit(f"[Error] fixes[{i}].affected_files[{j}] must be an object")
+            file_path_str = str(file_entry.get("path", ""))
+            before_sha = file_entry.get("before_sha256")
+            after_sha = file_entry.get("after_sha256")
+            if file_path_str not in allowed_files:
+                raise SystemExit(
+                    f"[Error] fixes[{i}].affected_files[{j}] path is not allowed by suggestions: {file_path_str}"
+                )
+            if file_path_str not in baseline:
+                raise SystemExit(f"[Error] fixes[{i}].affected_files[{j}] path has no fix_baseline: {file_path_str}")
+            if before_sha != baseline[file_path_str]:
+                raise SystemExit(
+                    f"[Error] fixes[{i}].affected_files[{j}] before_sha256 mismatch: "
+                    f"expected baseline {baseline[file_path_str]}, got {before_sha}"
+                )
+            if before_sha == after_sha:
+                raise SystemExit(
+                    f"[Error] fixes[{i}].affected_files[{j}] before_sha256 == after_sha256: "
+                    f"file was not actually changed"
+                )
+            actual_file = root_dir() / file_path_str
+            if not actual_file.exists():
+                raise SystemExit(f"[Error] fixes[{i}].affected_files[{j}] file not found: {file_path_str}")
+            actual_sha = sha256_file(actual_file)
+            if actual_sha != after_sha:
+                raise SystemExit(
+                    f"[Error] fixes[{i}].affected_files[{j}] after_sha256 mismatch: "
+                    f"expected {after_sha}, got {actual_sha}"
+                )
+            affected_paths.add(file_path_str)
+
+    if (root_dir() / ".git").exists():
+        actual_changed = {
+            path.replace("\\", "/")
+            for path in get_git_diff_files(root_dir())
+            if path.replace("\\", "/").startswith("artifacts/current/")
+        }
+        unreported = actual_changed - affected_paths
+        if unreported:
+            raise SystemExit(
+                "[Error] Changed artifact files are missing from fix_log affected_files: "
+                + ", ".join(sorted(unreported))
+            )
+        allowed_all = set().union(*allowed_by_id.values()) if allowed_by_id else set()
+        disallowed = actual_changed - allowed_all
+        if disallowed:
+            raise SystemExit(
+                "[Error] Changed artifact files are outside allowed_files: "
+                + ", ".join(sorted(disallowed))
+            )
+
+
+def validate_recheck_coverage(manifest: dict[str, Any], rdir: Path, recheck_data: dict[str, Any]) -> None:
+    if not (get_output_ref(manifest, "review_merged_json") or get_output_ref(manifest, "review_result_json")):
+        return
+    review_data = load_current_review_data(manifest, rdir)
+    original_issue_ids = {issue["id"] for issue in review_data.get("issues", [])}
+    recheck_covered_ids = {r["issue_id"] for r in recheck_data.get("recheck_results", [])}
+    missing_ids = original_issue_ids - recheck_covered_ids
+    if missing_ids:
+        raise SystemExit(
+            f"[Error] Recheck does not cover all issues. Missing issue IDs: {', '.join(sorted(missing_ids))}"
+        )
 
 
 def approved_change_groups(rdir: Path) -> set[str]:
@@ -668,8 +816,8 @@ Review the artifacts using the criteria. Produce `review_result.md`, `review_res
 ## Output JSON Contract
 ```json
 {{
-  "issues": [{{"id":"string","category":"문제 | 확인 질문 | 제안","severity":"Critical | Major | Minor | Suggestion","view":"충분성 | 명확성 | 정합성 | 실행 가능성 | 적정성","location":{{"file":"string","line_start":0,"line_end":0,"text_snippet":"string"}},"summary":"string","reason":"string","impact":"string","recommendation":"string","recheck_condition":"string"}}],
-  "suggestions": [{{"id":"string","linked_issue_id":"string","target_artifact":"string","change_type":"추가 | 명확화 | 삭제 | 분리 | 재구성 | 검증 필요","proposed_change":"string","example":"string","rationale":"string","expected_effect":"string","recheck_condition":"string","change_risk":"auto_fix | approval_required | question_required","change_group_id":"string","risk_reason":"string","affected_areas":["docs_only | product_scope | system_design | api | db | auth | security | mvp | implementation_cost"],"requires_human_approval":false}}]
+  "issues": [{{"id":"string","category":"문제 | 확인 질문 | 제안","severity":"Critical | Major | Minor | Suggestion","view":"충분성 | 명확성 | 정합성 | 실행 가능성 | 적정성","location":{{"file":"string","line_start":1,"line_end":1,"text_snippet":"string"}},"summary":"string","reason":"string","impact":"string","recommendation":"string","evidence":["string"],"recheck_condition":"string"}}],
+  "suggestions": [{{"id":"string","linked_issue_id":"string","target_artifact":"string","allowed_files":["artifacts/current/file.md"],"change_type":"추가 | 명확화 | 삭제 | 분리 | 재구성 | 검증 필요","proposed_change":"string","example":"string","rationale":"string","expected_effect":"string","recheck_condition":"string","change_risk":"auto_fix | approval_required | question_required","change_group_id":"string","risk_reason":"string","affected_areas":["docs_only | product_scope | system_design | api | db | auth | security | mvp | implementation_cost"],"requires_human_approval":false}}]
 }}
 ```
 
@@ -700,7 +848,7 @@ Recheck only existing issues against current artifacts. Produce `recheck_result.
 ## Output JSON Contract
 ```json
 {{
-  "recheck_results": [{{"issue_id":"string","status":"resolved | partially_resolved | unresolved | new_issue | pending","recheck_condition":"string","atomic_conditions":[{{"condition":"string","passed":true}}],"finding":"string","rationale":"string","action_required":"string"}}]
+  "recheck_results": [{{"issue_id":"string","status":"resolved | partially_resolved | unresolved | new_issue | pending | resolved_candidate","recheck_condition":"string","atomic_conditions":[{{"condition_id":"string","description":"string","passed":true,"evidence":{{"file":"string","line_start":1,"line_end":1,"observed_value":"string"}}}}],"finding":"string","rationale":"string","action_required":"string"}}]
 }}
 ```
 
@@ -1027,9 +1175,13 @@ def cmd_merge_review(args: argparse.Namespace) -> None:
         
     all_issues = []
     all_suggestions = []
+    merged_from = []
     for pass_name in expected_passes:
         ref = get_output_ref(manifest, f"review_{pass_name}_json")
+        if not ref:
+            raise SystemExit(f"[Error] Missing recorded review pass: {pass_name}")
         pass_json_path = rdir / ref["path"]
+        merged_from.append({"pass_name": pass_name, "path": ref["path"], "sha256": sha256_file(pass_json_path)})
         pass_data = json.loads(pass_json_path.read_text(encoding="utf-8"))
         
         for issue in pass_data.get("issues", []):
@@ -1140,7 +1292,9 @@ def cmd_merge_review(args: argparse.Namespace) -> None:
     fix_plan_merged_target = get_revision_path(outputs_dir / "fix_plan_merged.md")
     fix_plan_merged_target.write_text(merged_fix_plan, encoding="utf-8")
     
-    record_manifest_output(manifest, "review_merged_json", path_record(review_json_target, rdir))
+    merged_record = path_record(review_json_target, rdir)
+    merged_record["merged_from"] = merged_from
+    record_manifest_output(manifest, "review_merged_json", merged_record)
     record_manifest_output(manifest, "review_merged", path_record(review_md_target, rdir))
     record_manifest_output(manifest, "fix_plan_merged", path_record(fix_plan_merged_target, rdir))
     
@@ -1154,6 +1308,7 @@ def cmd_prepare_fix(args: argparse.Namespace) -> None:
     run_id = resolve_run_id(args, "run_review")
     rdir = get_run_dir_or_bridge(run_id)
     manifest = read_manifest(rdir)
+    assert_merged_review_fresh(manifest, rdir)
     review_ref = get_output_ref(manifest, "review_merged_json") or get_output_ref(manifest, "review_result_json")
     if not review_ref:
         raise SystemExit("[Error] Review must be recorded and merged before prepare-fix.")
@@ -1173,6 +1328,7 @@ def cmd_prepare_fix(args: argparse.Namespace) -> None:
         if manifest.get("work_packets", {}).get("fix"):
             raise SystemExit("[Error] Fix packet already exists and is immutable. Use prepare-approved-fix for approved groups.")
     current_records = current_artifact_records(manifest.get("inputs", []))
+    manifest["fix_baseline"] = current_records
     if approved_only:
         existing = [key for key in manifest.get("work_packets", {}) if key.startswith("approved_fix")]
         packet_index = len(existing) + 1
@@ -1202,39 +1358,12 @@ def cmd_record_fix(args: argparse.Namespace) -> None:
             raise SystemExit(f"[Error] Missing record input: {src}")
     data = json.loads(fix_json_src.read_text(encoding="utf-8"))
     validate_fix_log(data)
-
-    fixes = data.get("fixes", [])
+    validate_fix_log_against_manifest(data, manifest, rdir)
 
     # Gate: must have at least 1 fix entry
+    fixes = data.get("fixes", [])
     if not fixes:
         raise SystemExit("[Error] fix_log must contain at least 1 fix entry")
-
-    # sha256 verification for each per-file entry in affected_files
-    for i, fix in enumerate(fixes):
-        for j, file_entry in enumerate(fix.get("affected_files", [])):
-            if not isinstance(file_entry, dict):
-                continue
-            file_path_str = file_entry.get("path")
-            before_sha = file_entry.get("before_sha256")
-            after_sha = file_entry.get("after_sha256")
-
-            # Only validate if both hashes are present
-            if before_sha and after_sha:
-                if before_sha == after_sha:
-                    raise SystemExit(
-                        f"[Error] fixes[{i}].affected_files[{j}] before_sha256 == after_sha256: "
-                        f"file was not actually changed"
-                    )
-                # Verify after_sha matches actual file on disk
-                if file_path_str:
-                    actual_file = root_dir() / file_path_str
-                    if actual_file.exists():
-                        actual_sha = sha256_file(actual_file)
-                        if actual_sha != after_sha:
-                            raise SystemExit(
-                                f"[Error] fixes[{i}].affected_files[{j}] after_sha256 mismatch: "
-                                f"expected {after_sha}, got {actual_sha}"
-                            )
 
     # Fail-closed git diff gate: only files inside artifacts/current/ may be changed
     verify_changed_files(root_dir())
@@ -1336,22 +1465,7 @@ def cmd_record_recheck(args: argparse.Namespace) -> None:
     data = json.loads(recheck_json_src.read_text(encoding="utf-8"))
     validate_recheck_data(data)
 
-    # Coverage check: recheck must cover all issues from the merged review
-    review_merged_path = manifest.get("outputs", {}).get("review_merged_json")
-    if not review_merged_path:
-        # Fallback to legacy key
-        review_merged_path = manifest.get("outputs", {}).get("review_result_json")
-
-    if review_merged_path:
-        merged_review = json.loads(Path(review_merged_path).read_text(encoding="utf-8"))
-        original_issue_ids = {issue["id"] for issue in merged_review.get("issues", [])}
-        recheck_covered_ids = {r["issue_id"] for r in data.get("recheck_results", [])}
-
-        missing_ids = original_issue_ids - recheck_covered_ids
-        if missing_ids:
-            raise SystemExit(
-                f"[Error] Recheck does not cover all issues. Missing issue IDs: {', '.join(sorted(missing_ids))}"
-            )
+    validate_recheck_coverage(manifest, rdir, data)
 
     results = data.get("recheck_results", [])
     for result in results:
@@ -1377,6 +1491,63 @@ def cmd_record_recheck(args: argparse.Namespace) -> None:
     # Static Enum discrepancy check
     run_static_enum_check(rdir)
     check_unresolved_static_findings(rdir)
+
+
+def cmd_validate_run(args: argparse.Namespace) -> None:
+    run_id = resolve_run_id(args, "run_review")
+    rdir = get_run_dir_or_bridge(run_id)
+    manifest = read_manifest(rdir)
+
+    work_packets = manifest.get("work_packets", {})
+    expected_passes = sorted(
+        key[len("review_"):]
+        for key in work_packets
+        if key.startswith("review_")
+    )
+    if not expected_passes:
+        raise SystemExit("[Error] No review passes were prepared.")
+    missing_passes = [
+        pass_name
+        for pass_name in expected_passes
+        if not get_output_ref(manifest, f"review_{pass_name}_json")
+    ]
+    if missing_passes:
+        raise SystemExit(f"[Error] Missing recorded review passes: {', '.join(missing_passes)}")
+
+    if not get_output_ref(manifest, "review_merged_json"):
+        raise SystemExit("[Error] Missing merged review result. Run merge-review first.")
+    assert_merged_review_fresh(manifest, rdir)
+
+    check_unresolved_static_findings(rdir)
+
+    fixes = manifest.get("fixes", [])
+    if not fixes:
+        raise SystemExit("[Error] Missing recorded fix log.")
+    for fix_record in fixes:
+        fix_ref = fix_record.get("fix_log_json")
+        if not isinstance(fix_ref, dict) or not fix_ref.get("path"):
+            raise SystemExit("[Error] Fix record is missing fix_log_json path.")
+        fix_path = rdir / fix_ref["path"]
+        if not fix_path.exists():
+            raise SystemExit(f"[Error] Fix log not found: {fix_ref['path']}")
+        fix_data = json.loads(fix_path.read_text(encoding="utf-8"))
+        validate_fix_log(fix_data)
+        validate_fix_log_against_manifest(fix_data, manifest, rdir)
+
+    recheck_ref = get_output_ref(manifest, "recheck_result_json")
+    if not recheck_ref:
+        raise SystemExit("[Error] Missing recheck result.")
+    recheck_path = rdir / recheck_ref["path"]
+    if not recheck_path.exists():
+        raise SystemExit(f"[Error] Recheck result not found: {recheck_ref['path']}")
+    recheck_data = json.loads(recheck_path.read_text(encoding="utf-8"))
+    validate_recheck_data(recheck_data)
+    validate_recheck_coverage(manifest, rdir, recheck_data)
+
+    manifest["status"] = "validated"
+    manifest["validated_at"] = now_iso()
+    write_manifest(rdir, manifest)
+    print(f"[Harness] Run validated: {run_id}")
 
 
 
@@ -1624,6 +1795,10 @@ def build_parser() -> argparse.ArgumentParser:
     merge_review.add_argument("--run-id")
     merge_review.add_argument("--review-id", help="Legacy alias for --run-id")
 
+    validate_run = subparsers.add_parser("validate-run", help="Validate all fail-closed run gates")
+    validate_run.add_argument("--run-id")
+    validate_run.add_argument("--review-id", help="Legacy alias for --run-id")
+
     return parser
 
 
@@ -1656,6 +1831,8 @@ def main(argv: list[str] | None = None) -> None:
         cmd_prepare_recheck(args)
     elif args.command == "record-recheck":
         cmd_record_recheck(args)
+    elif args.command == "validate-run":
+        cmd_validate_run(args)
     elif args.command == "feedback":
         cmd_feedback(args)
     elif args.command == "decide":

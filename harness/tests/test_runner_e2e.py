@@ -34,6 +34,7 @@ MINIMAL_SUGGESTION = {
     "id": "e2e_fix_1",
     "linked_issue_id": "e2e_issue_1",
     "target_artifact": "시스템정의서.md",
+    "allowed_files": ["artifacts/current/시스템정의서.md"],
     "change_type": "명확화",
     "proposed_change": "proposed change",
     "example": "example",
@@ -117,6 +118,85 @@ class TestRunnerE2E(unittest.TestCase):
         p.write_text("# Fix Plan\nOK", encoding="utf-8")
         return p
 
+    def _write_fix_log_json(self, before_sha: str, after_sha: str, path: str = "artifacts/current/시스템정의서.md") -> Path:
+        data = {
+            "fixes": [
+                {
+                    "change_group_id": "group_1",
+                    "suggestion_ids": ["e2e_fix_1"],
+                    "change_risk": "auto_fix",
+                    "status": "auto_applied",
+                    "affected_files": [
+                        {
+                            "path": path,
+                            "before_sha256": before_sha,
+                            "after_sha256": after_sha,
+                        }
+                    ],
+                    "rationale": "updated artifact",
+                }
+            ]
+        }
+        p = self.root / "tmp_fix_log.json"
+        p.write_text(json.dumps(data), encoding="utf-8")
+        return p
+
+    def _write_fix_log_md(self) -> Path:
+        p = self.root / "tmp_fix_log.md"
+        p.write_text("# Fix Log\nOK", encoding="utf-8")
+        return p
+
+    def _write_recheck_json(self, issue_id: str = "e2e_issue_1") -> Path:
+        data = {
+            "recheck_results": [
+                {
+                    "issue_id": issue_id,
+                    "status": "resolved",
+                    "recheck_condition": "condition",
+                    "atomic_conditions": [
+                        {
+                            "condition_id": "condition_1",
+                            "description": "condition",
+                            "passed": True,
+                            "evidence": {
+                                "file": "시스템정의서.md",
+                                "line_start": 1,
+                                "line_end": 1,
+                                "observed_value": "updated",
+                            },
+                        }
+                    ],
+                    "finding": "resolved",
+                    "rationale": "all conditions passed",
+                    "action_required": "none",
+                }
+            ]
+        }
+        p = self.root / "tmp_recheck.json"
+        p.write_text(json.dumps(data), encoding="utf-8")
+        return p
+
+    def _write_recheck_md(self) -> Path:
+        p = self.root / "tmp_recheck.md"
+        p.write_text("# Recheck\nOK", encoding="utf-8")
+        return p
+
+    def _prepare_merged_review_and_fix_packet(self, run_id: str) -> tuple[Path, dict]:
+        main(["prepare-review", "--run-id", run_id])
+        main([
+            "record-review",
+            "--run-id", run_id,
+            "--pass-name", "product",
+            "--review-json", str(self._write_review_json()),
+            "--review-md", str(self._write_review_md()),
+            "--fix-plan-md", str(self._write_fix_plan_md()),
+        ])
+        main(["merge-review", "--run-id", run_id])
+        main(["prepare-fix", "--run-id", run_id])
+        rdir = self.root / "harness" / "runs" / run_id
+        manifest = json.loads((rdir / "manifest.json").read_text(encoding="utf-8"))
+        return rdir, manifest
+
     # ------------------------------------------------------------------
     # Test 1: Full lifecycle – product-only pass
     # ------------------------------------------------------------------
@@ -179,6 +259,125 @@ class TestRunnerE2E(unittest.TestCase):
         manifest = json.loads((rdir / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["status"], "review_merged")
         self.assertIn("review_merged_json", manifest["outputs"])
+
+    @patch("harness.runner.root_dir")
+    @patch("harness.runner.validate_files_preflight")
+    @patch("harness.runner.run_static_enum_check")
+    def test_prepare_fix_records_fix_baseline(
+        self, mock_enum_check, mock_preflight, mock_root_dir
+    ):
+        mock_root_dir.return_value = self.root
+        rdir, manifest = self._prepare_merged_review_and_fix_packet("run_e2e_fix_baseline")
+
+        baseline = manifest.get("fix_baseline")
+        self.assertIsInstance(baseline, list)
+        self.assertEqual(baseline[0]["source_path"], "artifacts/current/시스템정의서.md")
+        self.assertEqual(
+            baseline[0]["sha256"],
+            manifest["inputs"][0]["sha256"],
+        )
+
+    @patch("harness.runner.root_dir")
+    @patch("harness.runner.verify_changed_files")
+    @patch("harness.runner.validate_files_preflight")
+    @patch("harness.runner.run_static_enum_check")
+    def test_record_fix_rejects_before_hash_mismatch(
+        self, mock_enum_check, mock_preflight, mock_verify_changed_files, mock_root_dir
+    ):
+        mock_root_dir.return_value = self.root
+        rdir, manifest = self._prepare_merged_review_and_fix_packet("run_e2e_hash_mismatch")
+        artifact = self.root / "artifacts" / "current" / "시스템정의서.md"
+        artifact.write_text("# 시스템정의서\n수정\n", encoding="utf-8")
+        after_sha = __import__("hashlib").sha256(artifact.read_bytes()).hexdigest()
+
+        with self.assertRaises(SystemExit):
+            main([
+                "record-fix",
+                "--run-id", "run_e2e_hash_mismatch",
+                "--fix-log-json", str(self._write_fix_log_json("bad-before-sha", after_sha)),
+                "--fix-log-md", str(self._write_fix_log_md()),
+            ])
+
+    @patch("harness.runner.root_dir")
+    @patch("harness.runner.verify_changed_files")
+    @patch("harness.runner.validate_files_preflight")
+    @patch("harness.runner.run_static_enum_check")
+    def test_record_fix_rejects_files_outside_allowed_files(
+        self, mock_enum_check, mock_preflight, mock_verify_changed_files, mock_root_dir
+    ):
+        mock_root_dir.return_value = self.root
+        self._prepare_merged_review_and_fix_packet("run_e2e_allowed_files")
+        extra = self.root / "artifacts" / "current" / "extra.md"
+        extra.write_text("extra\n", encoding="utf-8")
+        after_sha = __import__("hashlib").sha256(extra.read_bytes()).hexdigest()
+
+        with self.assertRaises(SystemExit):
+            main([
+                "record-fix",
+                "--run-id", "run_e2e_allowed_files",
+                "--fix-log-json", str(self._write_fix_log_json("missing", after_sha, "artifacts/current/extra.md")),
+                "--fix-log-md", str(self._write_fix_log_md()),
+            ])
+
+    @patch("harness.runner.root_dir")
+    @patch("harness.runner.validate_files_preflight")
+    @patch("harness.runner.run_static_enum_check")
+    def test_prepare_fix_rejects_stale_merged_review(
+        self, mock_enum_check, mock_preflight, mock_root_dir
+    ):
+        mock_root_dir.return_value = self.root
+        run_id = "run_e2e_stale_merge"
+        main(["prepare-review", "--run-id", run_id])
+        main([
+            "record-review",
+            "--run-id", run_id,
+            "--pass-name", "product",
+            "--review-json", str(self._write_review_json()),
+            "--review-md", str(self._write_review_md()),
+            "--fix-plan-md", str(self._write_fix_plan_md()),
+        ])
+        main(["merge-review", "--run-id", run_id])
+        review_json = self.root / "harness" / "runs" / run_id / "outputs" / "review_product.json"
+        data = json.loads(review_json.read_text(encoding="utf-8"))
+        data["issues"][0]["summary"] = "changed after merge"
+        review_json.write_text(json.dumps(data), encoding="utf-8")
+
+        with self.assertRaises(SystemExit):
+            main(["prepare-fix", "--run-id", run_id])
+
+    @patch("harness.runner.root_dir")
+    @patch("harness.runner.check_unresolved_static_findings")
+    @patch("harness.runner.verify_changed_files")
+    @patch("harness.runner.validate_files_preflight")
+    @patch("harness.runner.run_static_enum_check")
+    def test_validate_run_marks_manifest_validated(
+        self, mock_enum_check, mock_preflight, mock_verify_changed_files, mock_static_gate, mock_root_dir
+    ):
+        mock_root_dir.return_value = self.root
+        run_id = "run_e2e_validate"
+        rdir, manifest = self._prepare_merged_review_and_fix_packet(run_id)
+        artifact = self.root / "artifacts" / "current" / "시스템정의서.md"
+        before_sha = manifest["fix_baseline"][0]["sha256"]
+        artifact.write_text("# 시스템정의서\n수정\n", encoding="utf-8")
+        after_sha = __import__("hashlib").sha256(artifact.read_bytes()).hexdigest()
+        main([
+            "record-fix",
+            "--run-id", run_id,
+            "--fix-log-json", str(self._write_fix_log_json(before_sha, after_sha)),
+            "--fix-log-md", str(self._write_fix_log_md()),
+        ])
+        main(["prepare-recheck", "--run-id", run_id])
+        main([
+            "record-recheck",
+            "--run-id", run_id,
+            "--recheck-json", str(self._write_recheck_json()),
+            "--recheck-md", str(self._write_recheck_md()),
+        ])
+
+        main(["validate-run", "--run-id", run_id])
+
+        manifest = json.loads((rdir / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["status"], "validated")
 
     # ------------------------------------------------------------------
     # Test 2: Provenance fields in manifest after prepare-review
