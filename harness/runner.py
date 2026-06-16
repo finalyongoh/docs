@@ -23,7 +23,7 @@ from harness.validators.preflight import validate_yaml, validate_sql, validate_m
 from harness.validators.contracts import extract_openapi_enums, extract_sql_enums, extract_markdown_enums, compare_enums
 from harness.validators.git_diff import get_git_diff_files, verify_changed_files
 
-RUNNER_VERSION = "0.4.0"
+RUNNER_VERSION = "0.5.0"
 DEFAULT_ARTIFACTS = ["시스템정의서.md", "요구사항정의서.md", "유즈케이스.md", "시스템설계서.md"]
 PROMPT_FILES = {
     "reviewer": "reviewer_v1.md",
@@ -42,6 +42,45 @@ VALID_FIX_STATUSES = {"auto_applied", "approval_pending", "question_pending", "a
 
 def root_dir() -> Path:
     return Path(__file__).resolve().parents[1]
+
+
+def _collect_provenance() -> dict:
+    """Collect build provenance for manifest."""
+    import platform
+    import subprocess
+
+    provenance: dict = {
+        "python_version": platform.python_version(),
+        "git_commit": "UNKNOWN",
+        "git_branch": "UNKNOWN",
+        "git_dirty_files": [],
+    }
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            capture_output=True, text=True, check=True,
+            cwd=str(root_dir()),
+        ).stdout.strip()
+        provenance["git_commit"] = commit
+
+        branch = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            capture_output=True, text=True, check=True,
+            cwd=str(root_dir()),
+        ).stdout.strip()
+        provenance["git_branch"] = branch
+
+        dirty_raw = subprocess.run(
+            ["git", "status", "--porcelain=v1", "-z"],
+            capture_output=True, text=True, check=True,
+            cwd=str(root_dir()),
+        ).stdout
+        provenance["git_dirty_files"] = [
+            e[3:].strip() for e in dirty_raw.split("\0") if e.strip()
+        ]
+    except Exception:
+        pass  # Leave defaults on any git failure
+    return provenance
 
 
 def now_iso() -> str:
@@ -255,12 +294,14 @@ def read_artifacts_from_run(rdir: Path, inputs: list[dict[str, str]]) -> str:
 
 def build_manifest(run_id: str, run_type: str, inputs: list[dict[str, str]], criteria_path: Path, criteria: dict[str, Any], prompt_names: list[str]) -> dict[str, Any]:
     prompts = {name: prompt_metadata(name) for name in prompt_names}
+    provenance = _collect_provenance()
     return {
         "run_id": run_id,
         "run_type": run_type,
         "status": "initialized",
         "created_at": now_iso(),
         "runner_version": RUNNER_VERSION,
+        **provenance,
         "reviewer": {"type": "agent", "name": "codex", "external_provider": None},
         "criteria": {"version": str(criteria.get("criteria_version", "unknown")), "path": str(criteria_path.relative_to(root_dir())), "sha256": sha256_file(criteria_path)},
         "prompts": prompts,
