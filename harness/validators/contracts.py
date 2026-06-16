@@ -2,7 +2,10 @@ import yaml
 import re
 
 def extract_openapi_enums(content: str) -> dict[str, set[str]]:
-    data = yaml.safe_load(content) or {}
+    try:
+        data = yaml.safe_load(content) or {}
+    except Exception:
+        return {}
     if not isinstance(data, dict):
         return {}
     enums = {}
