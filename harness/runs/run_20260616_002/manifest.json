@@ -1,0 +1,211 @@
+{
+  "run_id": "run_20260616_002",
+  "run_type": "review",
+  "status": "review_merged",
+  "created_at": "2026-06-16T20:21:27+09:00",
+  "runner_version": "0.5.0",
+  "python_version": "3.12.11",
+  "git_commit": "e32419a",
+  "git_branch": "main",
+  "git_dirty_files": [
+    "artifacts/current/AI_ANALYSIS_SPEC.md",
+    "artifacts/current/MVP_SCOPE.md",
+    "harness/runs/run_20260616_001/",
+    "harness/runs/run_20260616_002/"
+  ],
+  "reviewer": {
+    "type": "agent",
+    "name": "codex",
+    "external_provider": null
+  },
+  "criteria": {
+    "version": "1.1",
+    "path": "harness/policies/criteria_v1.1.yaml",
+    "sha256": "0f523e811235c978c20a0fb81c422d72f8c5d35d8ea4424e0dcf435b8fc8ade6"
+  },
+  "prompts": {
+    "reviewer": {
+      "version": "1",
+      "path": "harness/prompts/reviewer_v1.md",
+      "sha256": "95bd39ade05630260300a11e0c2f9d7b262471ebb82e5235247b8b28e90e620c"
+    },
+    "fix_suggester": {
+      "version": "1",
+      "path": "harness/prompts/fix_suggester_v1.md",
+      "sha256": "cd6fa528531cde03131bc6ef99c22782cc921ffb632952725984ac75af9b20ca"
+    }
+  },
+  "work_packets": {
+    "review_product": {
+      "path": "work/review_packet_product.md",
+      "sha256": "80d72195bfcd82094428884a9ab789afdb479cba7f104189a85278e7a782ed7d"
+    },
+    "review_contract": {
+      "path": "work/review_packet_contract.md",
+      "sha256": "b4db2523f23101ef11314fbe4baaf1338172ab306d955010e8530523f46ddbf6"
+    },
+    "review_ai": {
+      "path": "work/review_packet_ai.md",
+      "sha256": "45f51c1d277efacbfd8b733f13e37690de979551eeb402841b8100aa176d8dbe"
+    }
+  },
+  "inputs": [
+    {
+      "name": "시스템정의서.md",
+      "source_path": "artifacts/current/시스템정의서.md",
+      "snapshot_path": "inputs/시스템정의서.md",
+      "sha256": "622bd4ee690afefd91079e0b77fb0900840c95d9cbf49dd58af96fe9c6666725"
+    },
+    {
+      "name": "요구사항정의서.md",
+      "source_path": "artifacts/current/요구사항정의서.md",
+      "snapshot_path": "inputs/요구사항정의서.md",
+      "sha256": "2d7038567bb3823108e9457bf0e1d186080563e721150ab4255864169464a77d"
+    },
+    {
+      "name": "유즈케이스.md",
+      "source_path": "artifacts/current/유즈케이스.md",
+      "snapshot_path": "inputs/유즈케이스.md",
+      "sha256": "ef189f83e03325e35dd50902fd1369b1c948ca5b27a62d0239b226d12f78f996"
+    },
+    {
+      "name": "시스템설계서.md",
+      "source_path": "artifacts/current/시스템설계서.md",
+      "snapshot_path": "inputs/시스템설계서.md",
+      "sha256": "a0f30a8656913c1b1c1a65a28ccd3753040d35114e0d05d4d6329fbccb514b54"
+    },
+    {
+      "name": "MVP_SCOPE.md",
+      "source_path": "artifacts/current/MVP_SCOPE.md",
+      "snapshot_path": "inputs/MVP_SCOPE.md",
+      "sha256": "238cb48bc3c6b2aed0965bdc15f2ee3c297efafaff88d8829167fbf953251083"
+    },
+    {
+      "name": "DB_SCHEMA.md",
+      "source_path": "artifacts/current/DB_SCHEMA.md",
+      "snapshot_path": "inputs/DB_SCHEMA.md",
+      "sha256": "66a47e5d681ffb9853f35d6bbd814d92ce6b13f790d8d0bdcf4eb62e1da6c61a"
+    },
+    {
+      "name": "API_SPEC.md",
+      "source_path": "artifacts/current/API_SPEC.md",
+      "snapshot_path": "inputs/API_SPEC.md",
+      "sha256": "d2d5cca98177939c96351571a0035b7833a262c4afc5463d17c74dc33ece9e6a"
+    },
+    {
+      "name": "AI_ANALYSIS_SPEC.md",
+      "source_path": "artifacts/current/AI_ANALYSIS_SPEC.md",
+      "snapshot_path": "inputs/AI_ANALYSIS_SPEC.md",
+      "sha256": "d2f5344385ab294481a688cb2786837268c93c9057f8337a869bfe47dc211c73"
+    },
+    {
+      "name": "openapi_draft.yaml",
+      "source_path": "artifacts/current/openapi_draft.yaml",
+      "snapshot_path": "inputs/openapi_draft.yaml",
+      "sha256": "47828db18126d0a61fce602546d7696ae2f087b92d26f81b216a62ed3afda71b"
+    },
+    {
+      "name": "schema_draft.sql",
+      "source_path": "artifacts/current/schema_draft.sql",
+      "snapshot_path": "inputs/schema_draft.sql",
+      "sha256": "b4128291b29250e1b4a9067dd89b0aaca3783d3c6254759737690594a2a49a68"
+    }
+  ],
+  "outputs": {
+    "review_product_json": [
+      {
+        "path": "outputs/review_product.json",
+        "sha256": "d3f0dcc279501a2c6a9cca3544cea365f1babaa3edb7067233e8afb823e27fb5"
+      }
+    ],
+    "review_product": [
+      {
+        "path": "outputs/review_product.md",
+        "sha256": "89e99eda953c2fb561e8fd63502eeed560492f17758eb0f94d78dd877e5393a5"
+      }
+    ],
+    "fix_plan_product": [
+      {
+        "path": "outputs/fix_plan_product.md",
+        "sha256": "5d2b3b53e5a162a872f7b7a8b9454884c4699232b58742cf219c542b407b5d23"
+      }
+    ],
+    "review_contract_json": [
+      {
+        "path": "outputs/review_contract.json",
+        "sha256": "d3f0dcc279501a2c6a9cca3544cea365f1babaa3edb7067233e8afb823e27fb5"
+      }
+    ],
+    "review_contract": [
+      {
+        "path": "outputs/review_contract.md",
+        "sha256": "4c1341d4e25c8a8371181c128c9bf905eecc7f144b566607b28d0d59c37fd15c"
+      }
+    ],
+    "fix_plan_contract": [
+      {
+        "path": "outputs/fix_plan_contract.md",
+        "sha256": "f519c50a200f9079c8f596f27521a7ac6fca8d6ad6441dfe5637a7fc10d6239d"
+      }
+    ],
+    "review_ai_json": [
+      {
+        "path": "outputs/review_ai.json",
+        "sha256": "86e433511d484c0c6a2891e681400d58f799d2bee4ace5cd5c5cb09c5332575d"
+      }
+    ],
+    "review_ai": [
+      {
+        "path": "outputs/review_ai.md",
+        "sha256": "ed7f4cd0e3cc3871ac3f9d1f587666943ed26f3505674268543e73b14026b297"
+      }
+    ],
+    "fix_plan_ai": [
+      {
+        "path": "outputs/fix_plan_ai.md",
+        "sha256": "684ad039229dad419cf071d03079c3e0631eb7b58f7f1fbdf9afc3e2b346a95f"
+      }
+    ],
+    "review_merged_json": [
+      {
+        "path": "outputs/review_merged.json",
+        "sha256": "b64be82cdbca24eb145bc11f67351d74f73f616342b67d2c4f7de4fa796bc7f1",
+        "merged_from": [
+          {
+            "pass_name": "product",
+            "path": "outputs/review_product.json",
+            "sha256": "d3f0dcc279501a2c6a9cca3544cea365f1babaa3edb7067233e8afb823e27fb5"
+          },
+          {
+            "pass_name": "contract",
+            "path": "outputs/review_contract.json",
+            "sha256": "d3f0dcc279501a2c6a9cca3544cea365f1babaa3edb7067233e8afb823e27fb5"
+          },
+          {
+            "pass_name": "ai",
+            "path": "outputs/review_ai.json",
+            "sha256": "86e433511d484c0c6a2891e681400d58f799d2bee4ace5cd5c5cb09c5332575d"
+          }
+        ]
+      }
+    ],
+    "review_merged": [
+      {
+        "path": "outputs/review_merged.md",
+        "sha256": "6ab7e293a371250ab5b60d798931cfd9613ebb6b9a62a0ab1a9081a5b9742da8"
+      }
+    ],
+    "fix_plan_merged": [
+      {
+        "path": "outputs/fix_plan_merged.md",
+        "sha256": "a0b0264224bff365818d92611b175f27d69001ea29a9572830b1e9afa2bc06ce"
+      }
+    ]
+  },
+  "fixes": [],
+  "human_decision": null,
+  "static_gate": {
+    "status": "passed",
+    "major_count": 0
+  }
+}

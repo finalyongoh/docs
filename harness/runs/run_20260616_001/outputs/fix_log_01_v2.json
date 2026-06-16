@@ -1,0 +1,88 @@
+{
+  "baseline_id": "fix_01",
+  "fixes": [
+    {
+      "change_group_id": "CG-AI-EXT-TERMS",
+      "suggestion_ids": [
+        "SUG-AI-EXT-001",
+        "SUG-AI-EXT-002"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/AI_ANALYSIS_SPEC.md",
+          "before_sha256": "831245e57ca2563068fe6389cf258ebd62586cb8e137b3bde1fca9e8b8393268",
+          "after_sha256": "d2f5344385ab294481a688cb2786837268c93c9057f8337a869bfe47dc211c73"
+        }
+      ],
+      "rationale": "`possible_agent_relevance`의 사용자 표시 제약과 Evidence/Risk Signal 표시명 매핑을 추가했다.",
+      "approval_summary": "",
+      "questions": []
+    },
+    {
+      "change_group_id": "CG-AI-EXT-EVIDENCE",
+      "suggestion_ids": [
+        "SUG-AI-EXT-003"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/AI_ANALYSIS_SPEC.md",
+          "before_sha256": "831245e57ca2563068fe6389cf258ebd62586cb8e137b3bde1fca9e8b8393268",
+          "after_sha256": "d2f5344385ab294481a688cb2786837268c93c9057f8337a869bfe47dc211c73"
+        }
+      ],
+      "rationale": "1차 Summary Service 출력 데이터 뒤에 필드별 최소 근거 기준을 추가했다.",
+      "approval_summary": "",
+      "questions": []
+    },
+    {
+      "change_group_id": "CG-AI-EXT-SCOPE",
+      "suggestion_ids": [
+        "SUG-AI-EXT-004"
+      ],
+      "change_risk": "auto_fix",
+      "status": "auto_applied",
+      "affected_files": [
+        {
+          "path": "artifacts/current/MVP_SCOPE.md",
+          "before_sha256": "c005038321954c20ec955a0e1ccd42ed98ce57c41b9100d26d4bab1dbb9b8842",
+          "after_sha256": "238cb48bc3c6b2aed0965bdc15f2ee3c297efafaff88d8829167fbf953251083"
+        }
+      ],
+      "rationale": "MVP 우선순위 적용 예시에 단일 품질 점수, 프로덕션 준비도 점수, 정적 성능 등급, 외부 점수 합산 종합 추천 점수 제외 항목을 추가했다.",
+      "approval_summary": "",
+      "questions": []
+    },
+    {
+      "change_group_id": "CG-AI-EXT-ISSUE-ANALYSIS",
+      "suggestion_ids": [
+        "SUG-AI-EXT-005"
+      ],
+      "change_risk": "approval_required",
+      "status": "approval_pending",
+      "affected_files": [],
+      "rationale": "최근 Issues/PR/Discussions 본문 분석 분리는 MVP 범위와 구현 비용에 영향을 주므로 자동 적용하지 않았다.",
+      "approval_summary": "",
+      "questions": [
+        "최근 Issues/PR/Discussions 본문 분석을 MVP에서 제외하고 후속 고급 분석으로 분리할지 승인 필요"
+      ]
+    },
+    {
+      "change_group_id": "CG-AI-EXT-EVAL",
+      "suggestion_ids": [
+        "SUG-AI-EXT-006"
+      ],
+      "change_risk": "approval_required",
+      "status": "approval_pending",
+      "affected_files": [],
+      "rationale": "초기 평가 표본과 사람 평가 절차는 운영 평가 방식과 비용 관리에 영향을 줄 수 있으므로 자동 적용하지 않았다.",
+      "approval_summary": "",
+      "questions": [
+        "초기 평가 표본 30~50개와 사람 평가 절차를 AI_ANALYSIS_SPEC.md에 승인 변경으로 추가할지 결정 필요"
+      ]
+    }
+  ]
+}

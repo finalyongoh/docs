@@ -1,0 +1,337 @@
+{
+  "issues": [
+    {
+      "id": "AI-EXT-001",
+      "category": "clarity",
+      "severity": "Minor",
+      "view": "명확성",
+      "location": {
+        "file": "artifacts/current/AI_ANALYSIS_SPEC.md",
+        "line_start": 107,
+        "line_end": 107,
+        "text_snippet": "`possible_agent_relevance`는 최종 Agent 유형 분류가 아니라, README와 metadata만을 기준으로 한 **임시 연관성 힌트**이다."
+      },
+      "summary": "`possible_agent_relevance`가 내부적으로는 보수적으로 정의되어 있으나 UI/API 표시에서 품질 또는 추천 신호로 오해될 수 있다.",
+      "reason": "외부 보고서는 `Agent 관련성 높음`이 프로젝트 품질 점수가 아니라 검색·분류 적합성 신호라고 지적한다. 현재 문서는 내부 정의는 적절하지만 사용자 표시 제약이 더 명시적이어야 한다.",
+      "impact": "사용자가 Agent 관련성을 프로젝트 품질, 추천 순위, 프로덕션 적합성과 혼동할 수 있다.",
+      "recommendation": "AI 분석 스펙과 API 설명에 `품질/추천 점수가 아님`을 명시하고 사용자 표시명을 `Agent 관련 가능성` 또는 `Agent 관련 힌트`로 낮춘다.",
+      "evidence": [
+        "external report 6.2: Agent 관련성의 오해",
+        "artifacts/current/AI_ANALYSIS_SPEC.md: possible_agent_relevance 정의"
+      ],
+      "requirement_ids": [],
+      "related_issue_ids": [
+        "AI-EXT-001"
+      ],
+      "recheck_condition": "`possible_agent_relevance` 설명에 품질/추천 점수가 아니라는 제약과 사용자 표시명 원칙이 포함되어야 한다.",
+      "rule_id": "AI-CLARITY",
+      "concept": "Agent relevance display semantics",
+      "normalized_concept": "agent_relevance_not_quality_score",
+      "fingerprint": "47ad00235e371ea4aa9ae42a75c64778dfd7f2681762763ed35f507e27b7d34a",
+      "detected_by": [
+        "ai"
+      ]
+    },
+    {
+      "id": "AI-EXT-002",
+      "category": "terminology",
+      "severity": "Minor",
+      "view": "명확성",
+      "location": {
+        "file": "artifacts/current/AI_ANALYSIS_SPEC.md",
+        "line_start": 43,
+        "line_end": 43,
+        "text_snippet": "6. `repository_analyses` / `analysis_claims` / `evidence_signals` / `risk_signals` 저장"
+      },
+      "summary": "`Evidence Signal`, `Risk Signal` 내부 용어가 사용자 화면에서 확정 증거나 확정 위험처럼 보일 수 있다.",
+      "reason": "외부 보고서는 Evidence Signal은 검증된 증거처럼, Risk Signal은 보안·위험 확정 판정처럼 들린다고 지적한다. 내부 DB/API 필드명은 유지할 수 있으나 사용자 표시 용어는 완화해야 한다.",
+      "impact": "정적 신호 기반 후보 진단을 확정 판정처럼 받아들이는 UX 리스크가 생긴다.",
+      "recommendation": "사용자 표시명 매핑을 추가한다. `Evidence Signal`은 `관련 구현 근거` 또는 `구현 흔적`, `Risk Signal`은 `미확인·주의사항`으로 표시한다.",
+      "evidence": [
+        "external report 7.2: 용어 문제",
+        "artifacts/current/AI_ANALYSIS_SPEC.md: evidence_signals/risk_signals 저장 구조",
+        "artifacts/current/DB_SCHEMA.md: Summary/Analysis 엔티티"
+      ],
+      "requirement_ids": [],
+      "related_issue_ids": [
+        "AI-EXT-002"
+      ],
+      "recheck_condition": "AI_ANALYSIS_SPEC.md에 내부 필드명과 사용자 표시명 매핑 표가 있어야 한다.",
+      "rule_id": "AI-TERMINOLOGY",
+      "concept": "Evidence and risk signal wording",
+      "normalized_concept": "signal_display_terms_are_non_deterministic",
+      "fingerprint": "157dddbf51ca810a1fc3b2004b0d7e4a69127245bb23d62ae83a8420c1e724f1",
+      "detected_by": [
+        "ai"
+      ]
+    },
+    {
+      "id": "AI-EXT-003",
+      "category": "evidence",
+      "severity": "Major",
+      "view": "충분성",
+      "location": {
+        "file": "artifacts/current/AI_ANALYSIS_SPEC.md",
+        "line_start": 165,
+        "line_end": 165,
+        "text_snippet": "| `target_users` | README 기준 예상 대상 사용자 목록 |"
+      },
+      "summary": "1차 요약 필드별 최소 근거 기준이 부족해 대상 사용자, Provider/Tool/MCP 지원 여부를 과잉 추론할 수 있다.",
+      "reason": "외부 보고서는 대상 사용자와 지원 범위는 근거가 있을 때만 제공해야 한다고 제안한다. 현재 문서는 README 기준이라는 방향은 있으나 필드별 출력 조건과 미출력 조건이 더 구체적이어야 한다.",
+      "impact": "README에 없는 사용자를 추론하거나 명시되지 않은 Provider/MCP 지원을 확정처럼 표시할 수 있다.",
+      "recommendation": "`target_users`, Provider/Tool/MCP 지원, 설치 전제, 지원 버전에 대해 최소 근거와 불명확할 때의 기록 위치를 정의한다.",
+      "evidence": [
+        "external report 6.4: 필드별 권고",
+        "external report 12.1: 1차 요약 MVP",
+        "artifacts/current/AI_ANALYSIS_SPEC.md: Summary JSON field table"
+      ],
+      "requirement_ids": [],
+      "related_issue_ids": [
+        "AI-EXT-003"
+      ],
+      "recheck_condition": "1차 요약 필드 표 또는 별도 기준 표에 필드별 최소 근거와 불명확 시 처리 방식이 있어야 한다.",
+      "rule_id": "AI-EVIDENCE",
+      "concept": "Minimum evidence per summary field",
+      "normalized_concept": "summary_field_minimum_evidence",
+      "fingerprint": "bf0d24beaf076bf703ee0093eb217af0a1166e11f78811b56b433127d2bf78c5",
+      "detected_by": [
+        "ai"
+      ]
+    },
+    {
+      "id": "AI-EXT-004",
+      "category": "scope",
+      "severity": "Minor",
+      "view": "적정성",
+      "location": {
+        "file": "artifacts/current/MVP_SCOPE.md",
+        "line_start": 199,
+        "line_end": 199,
+        "text_snippet": "| 복잡한 트렌드 점수 | 설명 가능성 낮고 데이터 누적 필요 → 제외 |"
+      },
+      "summary": "복잡한 트렌드 점수 제외는 명시되어 있지만 단일 품질 점수, 프로덕션 준비도 점수, 종합 추천 점수 제외가 직접적으로 드러나지 않는다.",
+      "reason": "외부 보고서는 단일 프로젝트 품질 점수, 프로덕션 준비도 점수, 정적 성능 등급, 외부 점수 합산 추천 점수를 피하라고 제안한다. 현재 제외 항목은 방향은 같지만 범위가 좁게 표현되어 있다.",
+      "impact": "후속 설계에서 정적 신호를 종합 점수로 환산하는 기능이 MVP에 재유입될 수 있다.",
+      "recommendation": "MVP 제외 항목에 단일 품질 점수, 단일 프로덕션 준비도 점수, 외부 점수 합산 종합 추천 점수를 명시한다.",
+      "evidence": [
+        "external report 12.3: 제거하거나 피해야 할 결과",
+        "artifacts/current/MVP_SCOPE.md: 복잡한 트렌드 점수 제외"
+      ],
+      "requirement_ids": [],
+      "related_issue_ids": [
+        "AI-EXT-004"
+      ],
+      "recheck_condition": "MVP_SCOPE.md 제외 항목에 단일 점수화 금지 항목이 명시되어야 한다.",
+      "rule_id": "MVP-SCOPE",
+      "concept": "Avoid aggregate quality scores",
+      "normalized_concept": "no_static_aggregate_quality_score",
+      "fingerprint": "d2f3b746bf3be37f8aad6b75d726ce6a2264e8691baf81be4b78409498bf9ad3",
+      "detected_by": [
+        "ai"
+      ]
+    },
+    {
+      "id": "AI-EXT-005",
+      "category": "scope",
+      "severity": "Suggestion",
+      "view": "실행 가능성",
+      "location": {
+        "file": "artifacts/current/DB_SCHEMA.md",
+        "line_start": 268,
+        "line_end": 294,
+        "text_snippet": "open_issues_count, releases_count, latest_release_tag"
+      },
+      "summary": "최근 Issues/PR/Discussions 분석은 가치가 있으나 MVP 자동 분석에 바로 넣기에는 오판 위험과 개발 비용이 크다.",
+      "reason": "외부 보고서는 최근 이슈 분석을 제안하면서도 오래된 문제와 이미 해결된 문제를 현재 위험처럼 표시할 가능성을 경고한다. 현재 DB는 기본 메타데이터 수준의 필드를 갖고 있다.",
+      "impact": "이슈 본문 분석을 성급히 도입하면 잘못된 위험 표시와 수집/분류 비용 증가가 발생할 수 있다.",
+      "recommendation": "MVP에는 release/open issue count 같은 구조화 메타데이터만 사용하고, 이슈 본문 분석은 후속 고급 분석으로 분리한다.",
+      "evidence": [
+        "external report 11.1: MVP 우선 수집 후보",
+        "external report 11.2: 주의사항",
+        "external report 13.3: 최근 이슈 분석의 MVP 포함 여부",
+        "artifacts/current/DB_SCHEMA.md: repository snapshot metadata"
+      ],
+      "requirement_ids": [],
+      "related_issue_ids": [
+        "AI-EXT-005"
+      ],
+      "recheck_condition": "MVP_SCOPE.md 또는 AI_ANALYSIS_SPEC.md에 이슈 본문 분석의 후속 단계 분리 원칙이 기록되어야 한다.",
+      "rule_id": "MVP-SCOPE",
+      "concept": "Issue analysis phased adoption",
+      "normalized_concept": "issue_body_analysis_deferred",
+      "fingerprint": "0b7bb3be8a1f080fb1a0f84a4c7f6c11d79e50217052c36e94c011df4b67d435",
+      "detected_by": [
+        "ai"
+      ]
+    },
+    {
+      "id": "AI-EXT-006",
+      "category": "evaluation",
+      "severity": "Suggestion",
+      "view": "실행 가능성",
+      "location": {
+        "file": "artifacts/current/AI_ANALYSIS_SPEC.md",
+        "line_start": 26,
+        "line_end": 26,
+        "text_snippet": "6. LLM 출력 품질을 확인하기 위한 평가 기준"
+      },
+      "summary": "초기 평가 데이터셋과 사람 평가 절차는 유용하지만 DeepEval/LLM Judge 정식 도입은 후속으로 두는 것이 적절하다.",
+      "reason": "외부 보고서는 30~50개 저장소 초기 표본과 사람 평가, DeepEval 후보를 제안한다. 현재 단계에서는 평가 기준 안정화와 사람 검토 샘플 축적이 먼저다.",
+      "impact": "자동 평가 도구를 먼저 도입하면 비용과 판정 불일치 처리 기준이 불명확한 상태로 운영될 수 있다.",
+      "recommendation": "AI_ANALYSIS_SPEC.md에는 초기 표본 구성과 사람 평가 절차를 권장 기준으로 추가하고, DeepEval/LLM Judge는 후속 후보로 둔다.",
+      "evidence": [
+        "external report 10.1: 권장 표본 구성",
+        "external report 10.2: 사람 평가 절차",
+        "external report 13.5: DeepEval 도입 방식"
+      ],
+      "requirement_ids": [],
+      "related_issue_ids": [
+        "AI-EXT-006"
+      ],
+      "recheck_condition": "평가 기준에 초기 표본/사람 평가 절차가 추가되고 자동 평가 도구는 후속 후보로 표현되어야 한다.",
+      "rule_id": "AI-EVALUATION",
+      "concept": "Evaluation dataset and LLM judge adoption",
+      "normalized_concept": "human_eval_before_llm_judge",
+      "fingerprint": "64cc8b28aab324d70375ba755fe870dfdecf89f88adf22ac12afad1dc2cc20c8",
+      "detected_by": [
+        "ai"
+      ]
+    }
+  ],
+  "suggestions": [
+    {
+      "id": "SUG-AI-EXT-001",
+      "linked_issue_id": "AI-EXT-001",
+      "target_artifact": "AI_ANALYSIS_SPEC.md",
+      "allowed_files": [
+        "artifacts/current/AI_ANALYSIS_SPEC.md",
+        "artifacts/current/API_SPEC.md"
+      ],
+      "change_type": "명확화",
+      "proposed_change": "`possible_agent_relevance` 설명에 품질/추천 점수가 아니라는 제약과 사용자 표시명 원칙을 추가한다.",
+      "example": "`possible_agent_relevance`는 품질, 추천 순위, 프로덕션 적합성 점수가 아니며 사용자 화면에서는 `Agent 관련 가능성` 또는 `Agent 관련 힌트`로 표시한다.",
+      "rationale": "현재 내부 정의는 적절하지만 사용자 해석 방지를 위한 표시 제약이 부족하다.",
+      "expected_effect": "Agent 관련성 값을 제품 품질 점수로 오해하는 위험을 줄인다.",
+      "recheck_condition": "AI_ANALYSIS_SPEC.md와 API 표시 설명에 품질/추천 점수가 아니라는 문구가 존재한다.",
+      "change_risk": "auto_fix",
+      "change_group_id": "CG-AI-EXT-TERMS",
+      "risk_reason": "문서 표현 명확화이며 제품 범위, DB, API 계약 변경을 요구하지 않는다.",
+      "affected_areas": [
+        "docs_only"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "SUG-AI-EXT-002",
+      "linked_issue_id": "AI-EXT-002",
+      "target_artifact": "AI_ANALYSIS_SPEC.md",
+      "allowed_files": [
+        "artifacts/current/AI_ANALYSIS_SPEC.md"
+      ],
+      "change_type": "명확화",
+      "proposed_change": "내부 필드명과 사용자 표시명 매핑 표를 추가한다.",
+      "example": "`evidence_signals` → 사용자 표시 `관련 구현 근거`, `risk_signals` → 사용자 표시 `미확인·주의사항`.",
+      "rationale": "내부 용어를 유지하면서 사용자에게 확정 판정처럼 보이지 않게 할 수 있다.",
+      "expected_effect": "정적 신호 기반 분석의 불확실성을 UI 문구에서 보존한다.",
+      "recheck_condition": "AI_ANALYSIS_SPEC.md에 signal 표시명 매핑 표가 있다.",
+      "change_risk": "auto_fix",
+      "change_group_id": "CG-AI-EXT-TERMS",
+      "risk_reason": "사용자 표시 원칙을 문서화하는 변경이며 데이터 구조 변경은 없다.",
+      "affected_areas": [
+        "docs_only"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "SUG-AI-EXT-003",
+      "linked_issue_id": "AI-EXT-003",
+      "target_artifact": "AI_ANALYSIS_SPEC.md",
+      "allowed_files": [
+        "artifacts/current/AI_ANALYSIS_SPEC.md"
+      ],
+      "change_type": "추가",
+      "proposed_change": "1차 요약 필드별 최소 근거 기준을 추가한다.",
+      "example": "`target_users`: README 또는 공식 문서에 대상 사용자가 명시된 경우만 출력. 불명확하면 `summary_limitations.missing_inputs` 또는 `notes`에 기록.",
+      "rationale": "근거 없는 대상 사용자나 지원 범위 추론을 줄인다.",
+      "expected_effect": "1차 요약 결과의 과잉 추론과 허위 확신을 줄인다.",
+      "recheck_condition": "target_users, Provider/Tool/MCP 지원, 설치 전제/지원 버전에 대한 최소 근거 기준이 있다.",
+      "change_risk": "auto_fix",
+      "change_group_id": "CG-AI-EXT-EVIDENCE",
+      "risk_reason": "기존 스펙의 보수적 해석을 명문화하는 변경이며 범위 확대가 아니다.",
+      "affected_areas": [
+        "docs_only"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "SUG-AI-EXT-004",
+      "linked_issue_id": "AI-EXT-004",
+      "target_artifact": "MVP_SCOPE.md",
+      "allowed_files": [
+        "artifacts/current/MVP_SCOPE.md",
+        "artifacts/current/AI_ANALYSIS_SPEC.md"
+      ],
+      "change_type": "명확화",
+      "proposed_change": "MVP 제외 항목에 단일 품질 점수, 단일 프로덕션 준비도 점수, 정적 성능 등급, 외부 점수 합산 종합 추천 점수를 명시한다.",
+      "example": "단일 프로젝트 품질 점수: 정적 신호만으로 종합 품질을 확정할 수 없으므로 제외.",
+      "rationale": "현재 복잡한 트렌드 점수 제외만으로는 점수화 금지 범위가 충분히 명확하지 않다.",
+      "expected_effect": "후속 설계에서 설명 불가능한 종합 점수 기능이 MVP로 유입되는 것을 막는다.",
+      "recheck_condition": "MVP_SCOPE.md 제외 표에 단일 점수화 금지 항목들이 포함되어야 한다.",
+      "change_risk": "auto_fix",
+      "change_group_id": "CG-AI-EXT-SCOPE",
+      "risk_reason": "이미 제외 방향인 항목을 구체화하는 문서 변경이다.",
+      "affected_areas": [
+        "docs_only",
+        "mvp"
+      ],
+      "requires_human_approval": false
+    },
+    {
+      "id": "SUG-AI-EXT-005",
+      "linked_issue_id": "AI-EXT-005",
+      "target_artifact": "MVP_SCOPE.md",
+      "allowed_files": [
+        "artifacts/current/MVP_SCOPE.md",
+        "artifacts/current/AI_ANALYSIS_SPEC.md",
+        "artifacts/current/DB_SCHEMA.md"
+      ],
+      "change_type": "분리",
+      "proposed_change": "최근 Issues/PR/Discussions 본문 분석은 MVP 자동 분석에서 제외하고 후속 고급 분석으로 분리한다.",
+      "example": "MVP는 구조화 메타데이터(open issue count, release metadata)만 사용하고 이슈 본문 분석은 `확인할 이슈 후보`로 제공하는 후속 기능으로 둔다.",
+      "rationale": "이슈 본문 분석은 가치가 크지만 오판 위험과 수집/분류 비용이 크다.",
+      "expected_effect": "MVP 범위를 안정화하고 잘못된 현재 위험 표시를 방지한다.",
+      "recheck_condition": "최근 이슈 본문 분석이 후속 고급 분석으로 분리되어 있어야 한다.",
+      "change_risk": "approval_required",
+      "change_group_id": "CG-AI-EXT-ISSUE-ANALYSIS",
+      "risk_reason": "MVP 범위와 후속 기능 정의에 영향을 주므로 사람 승인이 필요하다.",
+      "affected_areas": [
+        "product_scope",
+        "mvp",
+        "implementation_cost"
+      ],
+      "requires_human_approval": true
+    },
+    {
+      "id": "SUG-AI-EXT-006",
+      "linked_issue_id": "AI-EXT-006",
+      "target_artifact": "AI_ANALYSIS_SPEC.md",
+      "allowed_files": [
+        "artifacts/current/AI_ANALYSIS_SPEC.md"
+      ],
+      "change_type": "추가",
+      "proposed_change": "초기 평가 표본 30~50개와 사람 평가 절차를 권장 기준으로 추가하고 DeepEval/LLM Judge는 후속 후보로 둔다.",
+      "example": "초기 표본은 Agent Framework, MCP Server, Skill 모음, Eval/Harness, README 부족 저장소, 오래된 저장소, Provider/MCP 호환성 이슈 저장소를 포함한다.",
+      "rationale": "자동 평가 도구보다 평가 기준과 사람 검토 샘플 축적이 먼저다.",
+      "expected_effect": "LLM 출력 품질 평가를 실제 저장소 표본에 기반해 안정화할 수 있다.",
+      "recheck_condition": "평가 기준 섹션에 초기 표본 구성과 사람 평가 절차가 반영되어야 한다.",
+      "change_risk": "approval_required",
+      "change_group_id": "CG-AI-EXT-EVAL",
+      "risk_reason": "운영 평가 절차와 비용 관리에 영향을 줄 수 있어 승인 후 반영하는 것이 적절하다.",
+      "affected_areas": [
+        "product_scope",
+        "implementation_cost"
+      ],
+      "requires_human_approval": true
+    }
+  ]
+}

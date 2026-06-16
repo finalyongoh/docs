@@ -104,7 +104,7 @@ Summary Service의 목적은 사용자가 레포지토리 상세 화면에 진�
 - 사용자가 다음에 어떤 파일, 디렉토리, 질문을 확인하면 좋은지
 - 입력 부족 또는 요약 한계가 무엇인지
 
-`possible_agent_relevance`는 최종 Agent 유형 분류가 아니라, README와 metadata만을 기준으로 한 **임시 연관성 힌트**이다.
+`possible_agent_relevance`는 최종 Agent 유형 분류가 아니라, README와 metadata만을 기준으로 한 **임시 연관성 힌트**이다. 품질 점수, 추천 순위, 프로덕션 적합성 점수로 사용하지 않으며 사용자 화면에서는 `Agent 관련 가능성` 또는 `Agent 관련 힌트`처럼 보수적인 표현으로 표시한다.
 
 ### 3.2 실행 시점
 
@@ -168,6 +168,17 @@ Summary Service는 `repository_summaries`에 저장 가능한 구조화 JSON을 
 | `summary_limitations` | 입력 부족, README 편향, 잘린 입력 등 요약 한계 |
 | `generated_at` | 요약 생성 시각 |
 | `error_message` | 실패 또는 입력 부족 원인 메시지 |
+
+#### 3.4.1 필드별 최소 근거 기준
+
+1차 요약은 README와 메타데이터에 근거한 빠른 이해를 돕는 결과이므로, 입력 근거보다 강한 표현을 생성하지 않는다.
+
+| 필드/항목 | 최소 근거 | 근거 부족 시 처리 |
+|---|---|---|
+| `target_users` | README 또는 공식 문서에 대상 사용자가 명시됨 | 추론하지 않고 `summary_limitations.notes`에 기록 |
+| Provider/Tool/MCP 지원 | README 명시, 설정 파일, adapter 경로 중 하나 이상 확인 | 지원 확정 표현을 쓰지 않고 `summary_limitations.missing_inputs` 또는 `notes`에 기록 |
+| 설치 전제/지원 버전 | README, release note, package metadata에 명시 | 버전 미확인으로 표시 |
+| `possible_agent_relevance` | README, topics, description, shallow file tree 중 Agent/MCP/Skill/Eval 관련 힌트 확인 | 품질 또는 추천 점수로 환산하지 않고 불확실성을 함께 표시 |
 
 ### 3.5 하지 않는 일
 
@@ -570,6 +581,15 @@ MVP의 Analysis Agent는 다음을 제공한다.
 | `analysis_claims` | `claim_text`, `confidence` | README에서 추출한 주요 주장 |
 | `evidence_signals` | `signal_type`, `path`, `summary`, `confidence` | Claim과 연결 가능한 정적 신호 |
 | `risk_signals` | `risk_type`, `summary`, `severity` | 유지보수, 문서 부족, activity 저하 등 Risk 후보 |
+
+사용자 화면에서는 내부 필드명을 그대로 노출하지 않는다.
+
+| 내부 필드 | 사용자 표시명 | 표시 원칙 |
+|---|---|---|
+| `analysis_claims` | README 주장 | README에서 추출한 주장임을 표시하고 구현 검증 완료로 표현하지 않는다. |
+| `evidence_signals` | 관련 구현 근거 또는 구현 흔적 | 검증 완료 증거가 아니라 정적 입력에서 확인한 근거 후보로 표시한다. |
+| `risk_signals` | 미확인·주의사항 | 확정 위험 판정이 아니라 추가 확인이 필요한 항목으로 표시한다. |
+| `follow_up_guide` | 다음 확인 순서 | 분석 결과를 확정 결론으로 보완하기 위해 사용자가 확인할 파일, 문서, 질문을 안내한다. |
 
 ### 6.5 하지 않는 일
 

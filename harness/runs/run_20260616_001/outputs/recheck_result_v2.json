@@ -1,0 +1,196 @@
+{
+  "recheck_results": [
+    {
+      "issue_id": "AI-EXT-001",
+      "status": "resolved_candidate",
+      "recheck_condition": "`possible_agent_relevance` 설명에 품질/추천 점수가 아니라는 제약과 사용자 표시명 원칙이 포함되어야 한다.",
+      "atomic_conditions": [
+        {
+          "condition_id": "AI-EXT-001-C1",
+          "description": "품질/추천/프로덕션 적합성 점수가 아니라고 명시됨",
+          "passed": true,
+          "evidence": {
+            "file": "artifacts/current/AI_ANALYSIS_SPEC.md",
+            "line_start": 107,
+            "line_end": 107,
+            "observed_value": "품질 점수, 추천 순위, 프로덕션 적합성 점수로 사용하지 않음"
+          }
+        },
+        {
+          "condition_id": "AI-EXT-001-C2",
+          "description": "사용자 표시명 원칙이 명시됨",
+          "passed": true,
+          "evidence": {
+            "file": "artifacts/current/AI_ANALYSIS_SPEC.md",
+            "line_start": 107,
+            "line_end": 107,
+            "observed_value": "사용자 화면에서는 `Agent 관련 가능성` 또는 `Agent 관련 힌트`로 표시"
+          }
+        }
+      ],
+      "finding": "자동 수정으로 재검토 조건을 충족했다.",
+      "rationale": "품질/추천 점수 금지와 보수적 표시명이 같은 문단에 추가되었다.",
+      "action_required": "사람이 resolved 확정 여부를 결정한다."
+    },
+    {
+      "issue_id": "AI-EXT-002",
+      "status": "resolved_candidate",
+      "recheck_condition": "AI_ANALYSIS_SPEC.md에 내부 필드명과 사용자 표시명 매핑 표가 있어야 한다.",
+      "atomic_conditions": [
+        {
+          "condition_id": "AI-EXT-002-C1",
+          "description": "내부 필드명 직접 노출 금지 원칙이 있음",
+          "passed": true,
+          "evidence": {
+            "file": "artifacts/current/AI_ANALYSIS_SPEC.md",
+            "line_start": 585,
+            "line_end": 585,
+            "observed_value": "사용자 화면에서는 내부 필드명을 그대로 노출하지 않는다."
+          }
+        },
+        {
+          "condition_id": "AI-EXT-002-C2",
+          "description": "evidence_signals 표시명이 완화됨",
+          "passed": true,
+          "evidence": {
+            "file": "artifacts/current/AI_ANALYSIS_SPEC.md",
+            "line_start": 590,
+            "line_end": 590,
+            "observed_value": "`관련 구현 근거 또는 구현 흔적`"
+          }
+        },
+        {
+          "condition_id": "AI-EXT-002-C3",
+          "description": "risk_signals 표시명이 완화됨",
+          "passed": true,
+          "evidence": {
+            "file": "artifacts/current/AI_ANALYSIS_SPEC.md",
+            "line_start": 591,
+            "line_end": 591,
+            "observed_value": "`미확인·주의사항`"
+          }
+        }
+      ],
+      "finding": "자동 수정으로 재검토 조건을 충족했다.",
+      "rationale": "내부 필드명과 사용자 표시명 매핑 표가 추가되었다.",
+      "action_required": "사람이 resolved 확정 여부를 결정한다."
+    },
+    {
+      "issue_id": "AI-EXT-003",
+      "status": "resolved_candidate",
+      "recheck_condition": "1차 요약 필드 표 또는 별도 기준 표에 필드별 최소 근거와 불명확 시 처리 방식이 있어야 한다.",
+      "atomic_conditions": [
+        {
+          "condition_id": "AI-EXT-003-C1",
+          "description": "필드별 최소 근거 기준 섹션이 추가됨",
+          "passed": true,
+          "evidence": {
+            "file": "artifacts/current/AI_ANALYSIS_SPEC.md",
+            "line_start": 172,
+            "line_end": 172,
+            "observed_value": "3.4.1 필드별 최소 근거 기준"
+          }
+        },
+        {
+          "condition_id": "AI-EXT-003-C2",
+          "description": "target_users와 Provider/Tool/MCP 지원의 근거 부족 처리 방식이 있음",
+          "passed": true,
+          "evidence": {
+            "file": "artifacts/current/AI_ANALYSIS_SPEC.md",
+            "line_start": 178,
+            "line_end": 179,
+            "observed_value": "target_users는 명시 근거가 있을 때만 출력하고 Provider/Tool/MCP 지원은 확정 표현을 금지"
+          }
+        }
+      ],
+      "finding": "자동 수정으로 재검토 조건을 충족했다.",
+      "rationale": "요약 필드별 최소 근거와 근거 부족 시 처리 기준이 추가되었다.",
+      "action_required": "사람이 resolved 확정 여부를 결정한다."
+    },
+    {
+      "issue_id": "AI-EXT-004",
+      "status": "resolved_candidate",
+      "recheck_condition": "MVP_SCOPE.md 제외 항목에 단일 점수화 금지 항목이 명시되어야 한다.",
+      "atomic_conditions": [
+        {
+          "condition_id": "AI-EXT-004-C1",
+          "description": "단일 프로젝트 품질 점수 제외가 명시됨",
+          "passed": true,
+          "evidence": {
+            "file": "artifacts/current/MVP_SCOPE.md",
+            "line_start": 200,
+            "line_end": 200,
+            "observed_value": "단일 프로젝트 품질 점수 제외"
+          }
+        },
+        {
+          "condition_id": "AI-EXT-004-C2",
+          "description": "단일 프로덕션 준비도 점수와 정적 성능 등급 제외가 명시됨",
+          "passed": true,
+          "evidence": {
+            "file": "artifacts/current/MVP_SCOPE.md",
+            "line_start": 201,
+            "line_end": 202,
+            "observed_value": "단일 프로덕션 준비도 점수, 정적 정보 기반 성능 등급 제외"
+          }
+        },
+        {
+          "condition_id": "AI-EXT-004-C3",
+          "description": "외부 점수 합산 종합 추천 점수 제외가 명시됨",
+          "passed": true,
+          "evidence": {
+            "file": "artifacts/current/MVP_SCOPE.md",
+            "line_start": 203,
+            "line_end": 203,
+            "observed_value": "외부 점수 합산 종합 추천 점수 제외"
+          }
+        }
+      ],
+      "finding": "자동 수정으로 재검토 조건을 충족했다.",
+      "rationale": "MVP 제외 표에 단일 점수화 금지 항목 4개가 추가되었다.",
+      "action_required": "사람이 resolved 확정 여부를 결정한다."
+    },
+    {
+      "issue_id": "AI-EXT-005",
+      "status": "pending",
+      "recheck_condition": "MVP_SCOPE.md 또는 AI_ANALYSIS_SPEC.md에 이슈 본문 분석의 후속 단계 분리 원칙이 기록되어야 한다.",
+      "atomic_conditions": [
+        {
+          "condition_id": "AI-EXT-005-C1",
+          "description": "승인 필요 변경으로 자동 적용하지 않음",
+          "passed": false,
+          "evidence": {
+            "file": "harness/runs/run_20260616_001/outputs/fix_log_01.md",
+            "line_start": 45,
+            "line_end": 53,
+            "observed_value": "CG-AI-EXT-ISSUE-ANALYSIS approval_pending"
+          }
+        }
+      ],
+      "finding": "승인 대기 상태다.",
+      "rationale": "MVP 범위와 구현 비용에 영향을 주므로 자동 수정하지 않았다.",
+      "action_required": "사람이 change group 승인 여부를 결정한다."
+    },
+    {
+      "issue_id": "AI-EXT-006",
+      "status": "pending",
+      "recheck_condition": "평가 기준에 초기 표본/사람 평가 절차가 추가되고 자동 평가 도구는 후속 후보로 표현되어야 한다.",
+      "atomic_conditions": [
+        {
+          "condition_id": "AI-EXT-006-C1",
+          "description": "승인 필요 변경으로 자동 적용하지 않음",
+          "passed": false,
+          "evidence": {
+            "file": "harness/runs/run_20260616_001/outputs/fix_log_01.md",
+            "line_start": 55,
+            "line_end": 63,
+            "observed_value": "CG-AI-EXT-EVAL approval_pending"
+          }
+        }
+      ],
+      "finding": "승인 대기 상태다.",
+      "rationale": "운영 평가 절차와 비용 관리에 영향을 줄 수 있어 자동 수정하지 않았다.",
+      "action_required": "사람이 change group 승인 여부를 결정한다."
+    }
+  ]
+}
