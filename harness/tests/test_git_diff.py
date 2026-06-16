@@ -162,6 +162,7 @@ class TestCmdRecordFixHashVerification(unittest.TestCase):
 
             fix_json = tmpdir / "fix.json"
             fix_json.write_text(json.dumps({
+                "baseline_id": "legacy_fix_baseline",
                 "fixes": []  # empty!
             }), encoding="utf-8")
             fix_md = tmpdir / "fix.md"
@@ -183,6 +184,7 @@ class TestCmdRecordFixHashVerification(unittest.TestCase):
             same_hash = "a" * 64
             fix_json = tmpdir / "fix.json"
             fix_json.write_text(json.dumps({
+                "baseline_id": "legacy_fix_baseline",
                 "fixes": [{
                     "change_group_id": "g1",
                     "suggestion_ids": ["s1"],
@@ -225,6 +227,7 @@ class TestCmdRecordFixHashVerification(unittest.TestCase):
 
             fix_json = tmpdir / "fix.json"
             fix_json.write_text(json.dumps({
+                "baseline_id": "legacy_fix_baseline",
                 "fixes": [{
                     "change_group_id": "g1",
                     "suggestion_ids": ["s1"],
@@ -266,6 +269,7 @@ class TestCmdRecordFixHashVerification(unittest.TestCase):
 
             fix_json = tmpdir / "fix.json"
             fix_json.write_text(json.dumps({
+                "baseline_id": "legacy_fix_baseline",
                 "fixes": [{
                     "change_group_id": "g1",
                     "suggestion_ids": ["s1"],
@@ -297,6 +301,7 @@ class TestCmdRecordFixHashVerification(unittest.TestCase):
 
             fix_json = tmpdir / "fix.json"
             fix_json.write_text(json.dumps({
+                "baseline_id": "legacy_fix_baseline",
                 "fixes": [{
                     "change_group_id": "g1",
                     "suggestion_ids": ["s1"],
@@ -374,6 +379,7 @@ class TestCmdRecordFixGitDiffIntegration(unittest.TestCase):
 
         self.fix_json = self.test_dir_path / "fix.json"
         self.fix_json.write_text(json.dumps({
+            "baseline_id": "legacy_fix_baseline",
             "fixes": [{
                 "change_group_id": "group_001",
                 "suggestion_ids": ["sugg_001"],

@@ -603,6 +603,41 @@ def assert_merged_review_fresh(manifest: dict[str, Any], rdir: Path) -> None:
             )
 
 
+def assert_recheck_inputs_fresh(manifest: dict[str, Any]) -> None:
+    recheck_inputs = manifest.get("recheck_inputs")
+    if not isinstance(recheck_inputs, list) or not recheck_inputs:
+        raise SystemExit("[Error] Missing recheck_inputs. Run prepare-recheck before validate-run.")
+
+    for index, item in enumerate(recheck_inputs):
+        if not isinstance(item, dict):
+            raise SystemExit(f"[Error] recheck_inputs[{index}] must be an object.")
+        name = item.get("name")
+        source_path = item.get("source_path")
+        expected_sha = item.get("sha256")
+        if not name or not source_path or not expected_sha:
+            raise SystemExit(
+                f"[Error] recheck_inputs[{index}] is missing name, source_path, or sha256."
+            )
+
+        current_path = root_dir() / str(source_path)
+        if not current_path.exists():
+            fallback = artifact_root() / str(name)
+            if fallback != current_path and fallback.exists():
+                current_path = fallback
+            else:
+                raise SystemExit(
+                    f"[Error] Artifact changed after recheck: {source_path}. "
+                    f"Expected {expected_sha}, got MISSING."
+                )
+
+        actual_sha = sha256_file(current_path)
+        if actual_sha != expected_sha:
+            raise SystemExit(
+                f"[Error] Artifact changed after recheck: {source_path}. "
+                f"Expected {expected_sha}, got {actual_sha}."
+            )
+
+
 def load_current_review_data(manifest: dict[str, Any], rdir: Path) -> dict[str, Any]:
     review_ref = get_output_ref(manifest, "review_merged_json") or get_output_ref(manifest, "review_result_json")
     if not review_ref:
@@ -1489,6 +1524,8 @@ def cmd_record_fix(args: argparse.Namespace) -> None:
         if not src.exists():
             raise SystemExit(f"[Error] Missing record input: {src}")
     data = json.loads(fix_json_src.read_text(encoding="utf-8"))
+    if not data.get("baseline_id") and manifest.get("run_type") != "legacy_review_bridge":
+        raise SystemExit("[Error] fix_log baseline_id is required. Use the baseline_id from prepare-fix.")
     validate_fix_log(data)
     baseline_id = str(data.get("baseline_id") or latest_unused_fix_baseline_id(manifest))
     if not baseline_id:
@@ -1692,6 +1729,7 @@ def cmd_validate_run(args: argparse.Namespace) -> None:
     validate_recheck_data(recheck_data)
     validate_recheck_coverage(manifest, rdir, recheck_data)
     validate_critical_major_recheck_status(manifest, rdir, recheck_data)
+    assert_recheck_inputs_fresh(manifest)
 
     manifest["status"] = "validated"
     manifest["validated_at"] = now_iso()
