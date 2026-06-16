@@ -84,7 +84,7 @@ flowchart TD
 | 구분 | 1차 Summary Service | 2차 Analysis Agent |
 |---|---|---|
 | 목적 | 레포지토리 개요를 빠르게 이해할 수 있는 요약 생성 | README Claim과 정적 파일/디렉토리/설정 신호를 대조해 팔로우업 지점 제공 |
-| 실행 방식 | `RepositoryBatchJob`의 `Summary Step`에서 동기 실행 | 1차 요약 이후 `Background Queue`를 통해 비동기 실행 |
+| 실행 방식 | `RepositoryBatchJob` Worker가 `Summary Step`을 비동기(배치/Job)로 실행 → `repository_summaries`에 저장; 사용자 조회 API는 저장된 결과만 반환 | 1차 요약 이후 `Background Queue`를 통해 비동기 실행 |
 | 주요 입력 | metadata, README, topics, primary language, shallow file tree, stars/forks/pushed_at | Summary 결과, README Claim, 주요 파일 신호, shallow file tree, 설정 파일, snapshot |
 | 주요 출력 | `repository_summaries` | `repository_analyses`, `analysis_claims`, `evidence_signals`, `risk_signals` |
 | 사용자 가치 | “이 레포가 무엇인지” 빠르게 파악 | “어디를 더 확인해야 하는지” 파악 |

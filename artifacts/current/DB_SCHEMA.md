@@ -322,9 +322,9 @@ GitHub API 기반으로 수집한 레포지토리 기본 정보, 시점별 스�
 | repository_id | uuid | N |  | 레포지토리 FK | repositories |
 | snapshot_id | uuid | N |  | 스냅샷 FK | repository_snapshots |
 | status | varchar(40) | N |  | 요약 상태 | check |
-| one_line_summary | jsonb | Y |  | 한 줄 요약 | 다국어 JSONB |
-| readme_summary | jsonb | Y |  | README 요약 | 다국어 JSONB |
-| project_purpose | jsonb | Y |  | 프로젝트 목적 | 다국어 JSONB |
+| one_line_summary | text | Y |  | 한 줄 요약 | 한국어 단일 문자열 |
+| readme_summary | text | Y |  | README 요약 | 한국어 단일 문자열 |
+| project_purpose | text | Y |  | 프로젝트 목적 | 한국어 단일 문자열 |
 | target_users | jsonb | N | '[]'::jsonb | 대상 사용자 | JSONB |
 | possible_agent_relevance | jsonb | Y |  | AgentHub 연관성 힌트 | level/reason |
 | followup_hints | jsonb | Y |  | 후속 탐색 힌트 | files/directories/questions |
