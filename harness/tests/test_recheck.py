@@ -43,8 +43,28 @@ class TestRecheck(unittest.TestCase):
                     "status": "resolved",
                     "recheck_condition": "Both X and Y updated",
                     "atomic_conditions": [
-                        {"condition": "X updated", "passed": True},
-                        {"condition": "Y updated", "passed": False}
+                        {
+                            "condition_id": "ac_001",
+                            "description": "X updated",
+                            "passed": True,
+                            "evidence": {
+                                "file": "docs/spec.md",
+                                "line_start": 1,
+                                "line_end": 2,
+                                "observed_value": "X set to foo"
+                            }
+                        },
+                        {
+                            "condition_id": "ac_002",
+                            "description": "Y updated",
+                            "passed": False,
+                            "evidence": {
+                                "file": "docs/spec.md",
+                                "line_start": 5,
+                                "line_end": 6,
+                                "observed_value": "Y not changed"
+                            }
+                        }
                     ],
                     "finding": "Only X updated",
                     "rationale": "Y was not updated",
@@ -86,8 +106,28 @@ class TestRecheck(unittest.TestCase):
                     "status": "resolved",
                     "recheck_condition": "Both X and Y updated",
                     "atomic_conditions": [
-                        {"condition": "X updated", "passed": True},
-                        {"condition": "Y updated", "passed": True}
+                        {
+                            "condition_id": "ac_001",
+                            "description": "X updated",
+                            "passed": True,
+                            "evidence": {
+                                "file": "docs/spec.md",
+                                "line_start": 1,
+                                "line_end": 2,
+                                "observed_value": "X set to foo"
+                            }
+                        },
+                        {
+                            "condition_id": "ac_002",
+                            "description": "Y updated",
+                            "passed": True,
+                            "evidence": {
+                                "file": "docs/spec.md",
+                                "line_start": 5,
+                                "line_end": 6,
+                                "observed_value": "Y set to bar"
+                            }
+                        }
                     ],
                     "finding": "Both updated",
                     "rationale": "Both look good",
@@ -214,3 +254,175 @@ class TestRecheck(unittest.TestCase):
         }
         with self.assertRaises(SystemExit):
             validate_recheck_data(data5)
+
+
+class TestRecheckAtomicConditionsV2(unittest.TestCase):
+    """Tests for Task 7: stricter atomic_conditions and coverage checks."""
+
+    def _make_valid_entry(self, issue_id="issue_001"):
+        """Return a fully valid recheck result entry with evidence."""
+        return {
+            "issue_id": issue_id,
+            "status": "resolved",
+            "recheck_condition": "Both X and Y updated",
+            "atomic_conditions": [
+                {
+                    "condition_id": "ac_001",
+                    "description": "X was updated",
+                    "passed": True,
+                    "evidence": {
+                        "file": "docs/spec.md",
+                        "line_start": 10,
+                        "line_end": 12,
+                        "observed_value": "X is now set to foo"
+                    }
+                }
+            ],
+            "finding": "All conditions met",
+            "rationale": "Both X and Y confirmed",
+            "action_required": "None"
+        }
+
+    def test_validate_raises_on_empty_recheck_results(self):
+        """validate_recheck_data should raise SystemExit when recheck_results is empty."""
+        from harness.runner import validate_recheck_data
+        data = {"recheck_results": []}
+        with self.assertRaises(SystemExit):
+            validate_recheck_data(data)
+
+    def test_validate_raises_on_empty_atomic_conditions(self):
+        """validate_recheck_data should raise SystemExit when atomic_conditions is empty array."""
+        from harness.runner import validate_recheck_data
+        entry = self._make_valid_entry()
+        entry["atomic_conditions"] = []  # violates minItems: 1
+        data = {"recheck_results": [entry]}
+        with self.assertRaises(SystemExit):
+            validate_recheck_data(data)
+
+    def test_validate_raises_on_missing_evidence_field(self):
+        """validate_recheck_data should raise SystemExit when atomic_condition is missing evidence."""
+        from harness.runner import validate_recheck_data
+        entry = self._make_valid_entry()
+        # Remove evidence from the atomic condition
+        entry["atomic_conditions"] = [
+            {
+                "condition_id": "ac_001",
+                "description": "X was updated",
+                "passed": True
+                # evidence is missing
+            }
+        ]
+        data = {"recheck_results": [entry]}
+        with self.assertRaises(SystemExit):
+            validate_recheck_data(data)
+
+    def test_validate_raises_on_evidence_missing_required_subfields(self):
+        """validate_recheck_data should raise SystemExit when evidence is missing required subfields."""
+        from harness.runner import validate_recheck_data
+
+        # Missing 'file'
+        entry = self._make_valid_entry()
+        entry["atomic_conditions"][0]["evidence"] = {
+            "line_start": 10,
+            "line_end": 12,
+            "observed_value": "foo"
+            # 'file' is missing
+        }
+        data = {"recheck_results": [entry]}
+        with self.assertRaises(SystemExit):
+            validate_recheck_data(data)
+
+        # Missing 'observed_value'
+        entry2 = self._make_valid_entry()
+        entry2["atomic_conditions"][0]["evidence"] = {
+            "file": "docs/spec.md",
+            "line_start": 10,
+            "line_end": 12
+            # 'observed_value' is missing
+        }
+        data2 = {"recheck_results": [entry2]}
+        with self.assertRaises(SystemExit):
+            validate_recheck_data(data2)
+
+    def test_validate_passes_with_valid_complete_structure(self):
+        """validate_recheck_data should succeed with a fully valid complete recheck structure."""
+        from harness.runner import validate_recheck_data
+        entry = self._make_valid_entry()
+        data = {"recheck_results": [entry]}
+        # Should not raise
+        validate_recheck_data(data)
+
+    @patch('harness.runner.resolve_run_id')
+    @patch('harness.runner.get_run_dir_or_bridge')
+    @patch('harness.runner.read_manifest')
+    @patch('harness.runner.write_manifest')
+    def test_cmd_record_recheck_raises_on_missing_coverage(
+        self, mock_write_manifest, mock_read_manifest, mock_get_run_dir, mock_resolve_run_id
+    ):
+        """cmd_record_recheck should raise SystemExit when recheck doesn't cover all issues."""
+        import tempfile
+        test_dir = tempfile.TemporaryDirectory()
+        test_dir_path = Path(test_dir.name)
+        rdir = test_dir_path / "run_123"
+        rdir.mkdir()
+
+        # Create a merged review with two issues
+        merged_review = {
+            "issues": [
+                {"id": "issue_001", "title": "First issue"},
+                {"id": "issue_002", "title": "Second issue"}
+            ]
+        }
+        merged_review_path = test_dir_path / "review_merged.json"
+        merged_review_path.write_text(json.dumps(merged_review), encoding="utf-8")
+
+        mock_resolve_run_id.return_value = "run_123"
+        mock_get_run_dir.return_value = rdir
+        mock_read_manifest.return_value = {
+            "outputs": {
+                "review_merged_json": str(merged_review_path)
+            }
+        }
+
+        # Recheck only covers issue_001, missing issue_002
+        recheck_data = {
+            "recheck_results": [
+                {
+                    "issue_id": "issue_001",
+                    "status": "resolved",
+                    "recheck_condition": "X updated",
+                    "atomic_conditions": [
+                        {
+                            "condition_id": "ac_001",
+                            "description": "X updated",
+                            "passed": True,
+                            "evidence": {
+                                "file": "docs/spec.md",
+                                "line_start": 1,
+                                "line_end": 2,
+                                "observed_value": "X set to foo"
+                            }
+                        }
+                    ],
+                    "finding": "Done",
+                    "rationale": "OK",
+                    "action_required": "None"
+                }
+            ]
+        }
+        recheck_json = test_dir_path / "recheck.json"
+        recheck_json.write_text(json.dumps(recheck_data), encoding="utf-8")
+        recheck_md = test_dir_path / "recheck.md"
+        recheck_md.write_text("dummy md", encoding="utf-8")
+
+        args = argparse.Namespace(
+            run_id="run_123",
+            recheck_json=str(recheck_json),
+            recheck_md=str(recheck_md)
+        )
+
+        with self.assertRaises(SystemExit) as ctx:
+            cmd_record_recheck(args)
+
+        self.assertIn("issue_002", str(ctx.exception))
+        test_dir.cleanup()

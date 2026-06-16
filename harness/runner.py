@@ -1162,44 +1162,41 @@ def cmd_record_fix(args: argparse.Namespace) -> None:
     data = json.loads(fix_json_src.read_text(encoding="utf-8"))
     validate_fix_log(data)
 
-    changed = get_git_diff_files()
-    allowed_areas = ["docs_only"]
-    review_json_ref = get_output_ref(manifest, "review_merged_json") or get_output_ref(manifest, "review_result_json")
-    suggestions = []
-    if review_json_ref:
-        review_json_path = rdir / review_json_ref.get("path", "outputs/review_result.json")
-        if review_json_path.exists():
-            try:
-                review_data = json.loads(review_json_path.read_text(encoding="utf-8"))
-                suggestions = review_data.get("suggestions", [])
-            except Exception:
-                pass
+    fixes = data.get("fixes", [])
 
-    # Always allow areas belonging to auto_fix suggestions
-    for sugg in suggestions:
-        if sugg.get("change_risk") == "auto_fix":
-            for area in sugg.get("affected_areas", []):
-                if area not in allowed_areas:
-                    allowed_areas.append(area)
+    # Gate: must have at least 1 fix entry
+    if not fixes:
+        raise SystemExit("[Error] fix_log must contain at least 1 fix entry")
 
-    decision_path = rdir / "human_decision.json"
-    if decision_path.exists():
-        try:
-            decision_data = json.loads(decision_path.read_text(encoding="utf-8"))
-            for entry in decision_data.get("final_decisions", []):
-                if entry.get("decision") == "change_group_approved":
-                    group_id = entry.get("change_group_id")
-                    if group_id:
-                        for sugg in suggestions:
-                            if sugg.get("change_group_id") == group_id:
-                                for area in sugg.get("affected_areas", []):
-                                    if area not in allowed_areas:
-                                        allowed_areas.append(area)
-        except Exception:
-            pass
+    # sha256 verification for each per-file entry in affected_files
+    for i, fix in enumerate(fixes):
+        for j, file_entry in enumerate(fix.get("affected_files", [])):
+            if not isinstance(file_entry, dict):
+                continue
+            file_path_str = file_entry.get("path")
+            before_sha = file_entry.get("before_sha256")
+            after_sha = file_entry.get("after_sha256")
 
-    if not verify_changed_files(changed, allowed_areas):
-        raise SystemExit("[Error] Unauthorized modification of files detected under git diff. Fix rejected.")
+            # Only validate if both hashes are present
+            if before_sha and after_sha:
+                if before_sha == after_sha:
+                    raise SystemExit(
+                        f"[Error] fixes[{i}].affected_files[{j}] before_sha256 == after_sha256: "
+                        f"file was not actually changed"
+                    )
+                # Verify after_sha matches actual file on disk
+                if file_path_str:
+                    actual_file = root_dir() / file_path_str
+                    if actual_file.exists():
+                        actual_sha = sha256_file(actual_file)
+                        if actual_sha != after_sha:
+                            raise SystemExit(
+                                f"[Error] fixes[{i}].affected_files[{j}] after_sha256 mismatch: "
+                                f"expected {after_sha}, got {actual_sha}"
+                            )
+
+    # Fail-closed git diff gate: only files inside artifacts/current/ may be changed
+    verify_changed_files(root_dir())
 
     outputs = rdir / "outputs"
     outputs.mkdir(exist_ok=True)
@@ -1212,7 +1209,7 @@ def cmd_record_fix(args: argparse.Namespace) -> None:
     manifest.setdefault("fixes", []).append(record)
     record_manifest_output(manifest, f"fix_log_{index:02d}_json", record["fix_log_json"])
     record_manifest_output(manifest, f"fix_log_{index:02d}", record["fix_log"])
-    statuses = {item.get("status") for item in data.get("fixes", [])}
+    statuses = {item.get("status") for item in fixes}
     manifest["status"] = "fix_recorded"
     if "approval_pending" in statuses or "question_pending" in statuses:
         manifest["status"] = "fix_pending_human"
@@ -1297,6 +1294,24 @@ def cmd_record_recheck(args: argparse.Namespace) -> None:
             raise SystemExit(f"[Error] Missing record input: {src}")
     data = json.loads(recheck_json_src.read_text(encoding="utf-8"))
     validate_recheck_data(data)
+
+    # Coverage check: recheck must cover all issues from the merged review
+    review_merged_path = manifest.get("outputs", {}).get("review_merged_json")
+    if not review_merged_path:
+        # Fallback to legacy key
+        review_merged_path = manifest.get("outputs", {}).get("review_result_json")
+
+    if review_merged_path:
+        merged_review = json.loads(Path(review_merged_path).read_text(encoding="utf-8"))
+        original_issue_ids = {issue["id"] for issue in merged_review.get("issues", [])}
+        recheck_covered_ids = {r["issue_id"] for r in data.get("recheck_results", [])}
+
+        missing_ids = original_issue_ids - recheck_covered_ids
+        if missing_ids:
+            raise SystemExit(
+                f"[Error] Recheck does not cover all issues. Missing issue IDs: {', '.join(sorted(missing_ids))}"
+            )
+
     results = data.get("recheck_results", [])
     for result in results:
         result["status"] = normalize_recheck_status(str(result.get("status", "")))
@@ -1321,6 +1336,7 @@ def cmd_record_recheck(args: argparse.Namespace) -> None:
     # Static Enum discrepancy check
     run_static_enum_check(rdir)
     check_unresolved_static_findings(rdir)
+
 
 
 def cmd_prepare_criteria(args: argparse.Namespace) -> None:
