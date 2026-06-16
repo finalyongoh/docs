@@ -181,12 +181,15 @@ CREATE TABLE repository_summaries (
     repository_id uuid NOT NULL REFERENCES repositories(repository_id) ON DELETE CASCADE,
     snapshot_id uuid NOT NULL REFERENCES repository_snapshots(snapshot_id) ON DELETE CASCADE,
     status varchar(40) NOT NULL,
-    one_line_summary jsonb,
-    readme_summary jsonb,
-    project_purpose jsonb,
+    -- 언어 정책: one_line_summary, readme_summary, project_purpose는 한국어 단일 문자열로 저장한다. { ko, en } 이중언어 JSONB를 사용하지 않는다.
+    one_line_summary text,
+    readme_summary text,
+    project_purpose text,
     target_users jsonb NOT NULL DEFAULT '[]'::jsonb,
     possible_agent_relevance jsonb,
     followup_hints jsonb,
+    -- summary_limitations: missing_inputs, truncated_inputs, notes를 구분하는 구조화 JSONB 객체
+    -- 예시: { "missing_inputs": [], "truncated_inputs": [], "notes": ["README 기준 요약"] }
     summary_limitations jsonb,
     model_name varchar(120),
     prompt_version varchar(80),

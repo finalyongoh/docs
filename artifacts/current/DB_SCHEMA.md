@@ -63,7 +63,7 @@ AI 결과는 완료 여부만 저장하지 않고, 입력 부족, 근거 부족,
 
 - Summary 상태: `completed`, `insufficient_context`, `failed`
 - Analysis 상태: `not_requested`, `queued`, `running`, `completed`, `insufficient_evidence`, `uncertain_classification`, `failed`, `reanalysis_needed`
-- 한계/주의사항: `summary_limitations`, `analysis_limitations`, `error_message`
+- 한계/주의사항: `summary_limitations`(`missing_inputs`, `truncated_inputs`, `notes` 구조화 객체), `analysis_limitations`, `error_message`
 
 ### 2.6 soft delete / hidden status 활용
 
@@ -76,7 +76,9 @@ AI 결과는 완료 여부만 저장하지 않고, 입력 부족, 근거 부족,
 
 ### 2.7 다국어 필드는 JSONB 사용 가능
 
-영문/국문 동시 제공 데이터쌍은 다음 형태의 JSONB를 기본 후보로 둔다.
+`one_line_summary`, `readme_summary`, `project_purpose` 등 **Summary 텍스트 필드는 현재 한국어 단일 문자열**로 저장한다. `{ ko, en }` 이중언어 객체를 사용하지 않는다.
+
+다국어 동시 제공이 필요한 데이터쌍은 다음 형태의 JSONB를 기본 후보로 둔다.
 
 ```json
 {
@@ -85,12 +87,9 @@ AI 결과는 완료 여부만 저장하지 않고, 입력 부족, 근거 부족,
 }
 ```
 
-대상 예시는 다음과 같다.
+대상 예시는 다음과 같다. (Summary 텍스트 필드는 한국어만 저장, 아래 항목에서 제외)
 
-- `one_line_summary`
-- `readme_summary`
-- `project_purpose`
-- `follow_up_guide`
+- `follow_up_guide` (Analysis, 다국어 JSONB)
 - `reports_documents.title`
 - `reports_documents.body`
 - `notifications.title`
@@ -680,11 +679,11 @@ MVP에서는 **PostgreSQL enum 타입보다 check constraint를 우선 권장**�
 | target_users | repository_summaries | 사용 | 배열 구조가 자연스러움 | `["AI developers"]` |
 | possible_agent_relevance | repository_summaries | 사용 | level/reason 구조 | `{ "level": "high", "reason": "..." }` |
 | followup_hints | repository_summaries | 사용 | files/directories/questions 구조 | `{ "files": [], "questions": [] }` |
-| summary_limitations | repository_summaries | 사용 | 한계 사유를 구조화 | `{ "input_missing": ["README"] }` |
+| summary_limitations | repository_summaries | 사용 | 한계 사유를 구조화. `missing_inputs`, `truncated_inputs`, `notes` 구분 객체 | `{ "missing_inputs": ["README"], "truncated_inputs": [], "notes": ["README 기준"] }` |
 | tech_stack_summary | repository_analyses | 사용 | framework/db/queue 등 가변 구조 | `{ "frameworks": ["LangGraph"] }` |
 | follow_up_guide | repository_analyses | 사용 | 다국어 및 단계형 가이드 | `{ "ko": "...", "en": "..." }` |
 | analysis_limitations | repository_analyses | 사용 | 근거 부족/불확실성 기록 | `{ "insufficient_files": true }` |
-| 다국어 텍스트 | summaries/reports/notifications | 사용 | `{ "ko": "...", "en": "..." }` 동시 제공 | `{ "ko": "요약", "en": "Summary" }` |
+| 다국어 텍스트 | summaries(follow_up_guide)/reports/notifications | 사용 | `{ "ko": "...", "en": "..." }` 동시 제공. Summary의 one_line_summary/readme_summary/project_purpose는 한국어 단일 문자열로 저장함(JSONB 아님) | 언어 정책 참고 |
 | before_value/after_value | change_events | 사용 | 변경 전후 값을 유연하게 저장 | `{ "stars": 100 }` |
 | metadata | 여러 테이블 | 제한적 사용 | 운영 보조 정보 저장 | 스키마 고정 전 임시 확장 |
 

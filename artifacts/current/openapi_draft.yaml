@@ -1064,6 +1064,9 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
 
   schemas:
+    # LocalizedText: { ko, en } 이중언어 객체.
+    # 주의: one_line_summary, readme_summary, project_purpose는 한국어 단일 문자열 정책으로 LocalizedText를 사용하지 않는다.
+    # LocalizedText는 follow_up_guide, reports_documents.title/body, notifications.title/body 등에만 사용한다.
     LocalizedText:
       type: object
       properties:
@@ -1262,12 +1265,19 @@ components:
         statusReason:
           type: string
           nullable: true
+        # 언어 정책: oneLineSummary, readmeSummary, projectPurpose는 한국어 단일 문자열. LocalizedText 미사용.
         oneLineSummary:
-          $ref: '#/components/schemas/LocalizedText'
+          type: string
+          nullable: true
+          description: 한 줄 요약. 한국어 단일 문자열.
         readmeSummary:
-          $ref: '#/components/schemas/LocalizedText'
+          type: string
+          nullable: true
+          description: README 기반 요약. 한국어 단일 문자열.
         projectPurpose:
-          $ref: '#/components/schemas/LocalizedText'
+          type: string
+          nullable: true
+          description: 프로젝트 목적. 한국어 단일 문자열.
         targetUsers:
           type: array
           items:
@@ -1275,13 +1285,34 @@ components:
         possibleAgentRelevance:
           type: object
           nullable: true
+          description: AgentHub 연관성 임시 힌트. 최종 분류/점수가 아닌 임시 힌트.
+          properties:
+            level:
+              type: string
+              enum: [high, medium, low, unknown]
+            reason:
+              type: string
         followupHints:
           type: object
           nullable: true
+        # summaryLimitations: missing_inputs, truncated_inputs, notes를 구분하는 구조화 객체
         summaryLimitations:
-          type: array
-          items:
-            type: string
+          type: object
+          nullable: true
+          description: 요약 한계. missing_inputs, truncated_inputs, notes를 구분하는 구조화 객체.
+          properties:
+            missing_inputs:
+              type: array
+              items:
+                type: string
+            truncated_inputs:
+              type: array
+              items:
+                type: string
+            notes:
+              type: array
+              items:
+                type: string
         generatedAt:
           type: string
           format: date-time

@@ -45,7 +45,7 @@
 | Prefix | `/api` |
 | Content-Type | `application/json; charset=utf-8` |
 | DateTime | ISO-8601 |
-| 다국어 필드 | `{ ko: string, en: string }` 형태의 `LocalizedText` 후보 |
+| 다국어 필드 | `one_line_summary`, `readme_summary`, `project_purpose` 등 Summary 텍스트는 한국어 단일 문자열로 저장. 다국어 지원이 필요한 필드(title, body 등)는 `{ ko: string, en: string }` 형태의 `LocalizedText` 후보 |
 | nullable | 모르는 값은 `null`, 빈 목록은 `[]` |
 
 ### Pagination
@@ -715,7 +715,7 @@
 | `firstSeenAt` | datetime | false | 최초 수집 시각 | |
 | `summaryStatus` | enum | true | Summary 상태 | |
 | `analysisStatus` | enum | true | Analysis 상태 | |
-| `oneLineSummary` | LocalizedText | true | 한 줄 요약 | |
+| `oneLineSummary` | string | true | 한 줄 요약. 한국어 단일 문자열 | 언어 정책: 한국어만 |
 | `riskLevel` | enum | true | Risk 레벨 | `[추정]` |
 | `communitySummary` | object | false | 커뮤니티 요약 | 자동 분석과 분리 |
 
@@ -746,13 +746,13 @@
 | `snapshotId` | string | false | 기준 snapshot ID | |
 | `status` | enum | false | completed, insufficient_context, failed | |
 | `statusReason` | string | true | 상태 이유 | |
-| `oneLineSummary` | LocalizedText | true | 한 줄 요약 | |
-| `readmeSummary` | LocalizedText | true | README 요약 | |
-| `projectPurpose` | LocalizedText | true | 프로젝트 목적 | `[추정]` |
+| `oneLineSummary` | string | true | 한 줄 요약. 한국어 단일 문자열 | 언어 정책: 한국어만 |
+| `readmeSummary` | string | true | README 요약. 한국어 단일 문자열 | 언어 정책: 한국어만 |
+| `projectPurpose` | string | true | 프로젝트 목적. 한국어 단일 문자열 | 언어 정책: 한국어만 |
 | `targetUsers` | string[] | false | 대상 사용자 | |
-| `possibleAgentRelevance` | object | true | AgentHub 연관성 힌트 | |
+| `possibleAgentRelevance` | object | true | AgentHub 연관성 임시 힌트 (최종 분류/점수가 아닌 임시 힌트) | |
 | `followupHints` | object | true | 후속 확인 힌트 | |
-| `summaryLimitations` | string[] | false | 요약 한계 | |
+| `summaryLimitations` | object | true | 요약 한계. `missing_inputs`, `truncated_inputs`, `notes`를 구분하는 구조화 객체 | |
 | `generatedAt` | datetime | true | 생성 완료 시각 | |
 | `stale` | boolean | false | 오래된 결과 여부 | |
 

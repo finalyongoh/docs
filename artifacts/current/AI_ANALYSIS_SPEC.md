@@ -31,17 +31,18 @@ MVP 단계의 AI 분석은 정적 입력 기반의 **대조**, **후보 진단**
 
 ## 2. 전체 AI 분석 구조
 
-AgentHub의 AI 분석은 수집 직후 동기 실행되는 **1차 Summary Service**와, 1차 요약 이후 백그라운드 큐에서 비동기로 실행되는 **2차 Analysis Agent**로 분리한다.
+AgentHub의 AI 분석은 **배치/Job/Worker가 비동기로 생성해 DB에 저장하는 1차 Summary Service**와, 1차 요약 이후 백그라운드 큐에서 비동기로 실행되는 **2차 Analysis Agent**로 분리한다. 사용자 조회 API는 저장된 최신 Summary를 조회하며, 요청 시 실시간으로 Summary를 생성하지 않는다.
 
 전체 흐름은 다음 순서를 기준으로 한다.
 
 1. `RepositoryBatchJob - Collector Step`
-2. `RepositoryBatchJob - Summary Step`
+2. `RepositoryBatchJob - Summary Step` (비동기 배치 생성 후 `repository_summaries`에 저장)
 3. `Background Queue`
 4. `Analysis Agent`
-5. `repository_summaries` 저장
+5. `repository_summaries` 조회 API (저장된 최신 결과 반환)
 6. `repository_analyses` / `analysis_claims` / `evidence_signals` / `risk_signals` 저장
 7. API/UI에서 상태 표시
+8. 재생성이 필요한 경우 Admin 비동기 Job으로 분리 실행
 
 ```mermaid
 flowchart TD
@@ -106,15 +107,16 @@ Summary Service의 목적은 사용자가 레포지토리 상세 화면에 진�
 
 `possible_agent_relevance`는 최종 Agent 유형 분류가 아니라, README와 metadata만을 기준으로 한 **임시 연관성 힌트**이다. 품질 점수, 추천 순위, 프로덕션 적합성 점수로 사용하지 않으며 사용자 화면에서는 `Agent 관련 가능성` 또는 `Agent 관련 힌트`처럼 보수적인 표현으로 표시한다.
 
-### 3.2 실행 시점
+### 3.2 실행 시점 및 생성 방식
 
 | 항목 | 내용 |
 |---|---|
-| 실행 위치 | `RepositoryBatchJob - Summary Step` |
-| 실행 방식 | 수집 Step 완료 후 동기 실행 |
+| 실행 위치 | `RepositoryBatchJob - Summary Step` (배치/Job/Worker) |
+| 실행 방식 | 비동기 배치 생성. 생성 결과는 `repository_summaries`에 저장한다. 사용자 조회 API는 저장된 최신 Summary를 반환하며 요청 시 실시간 생성하지 않는다. |
 | 실행 단위 | repository + snapshot 기준 |
 | 갱신 기준 | 최신 snapshot 기준으로 요약 생성 |
-| 재요약 기준 | GitHub `updated_at` 또는 `repository_snapshots.snapshot_id`가 기존 Summary 기준과 달라진 경우 Stale Summary로 표시 후 재요약 대상 처리 |
+| 재생성 기준 | GitHub `updated_at` 또는 `repository_snapshots.snapshot_id`가 기존 Summary 기준과 달라진 경우 Stale Summary로 표시 후 재생성 대상 처리. 재생성은 Admin 비동기 Job(`ReanalyzeRequest`)으로 분리하여 실행한다. |
+| 사용자 조회 | `GET /api/repositories/{id}/summary`는 저장된 최신 Summary를 조회한다. 이 API는 새 Summary를 생성하지 않는다. |
 
 ### 3.3 입력 데이터
 
@@ -159,13 +161,13 @@ Summary Service는 `repository_summaries`에 저장 가능한 구조화 JSON을 
 | 출력 필드 | 설명 |
 |---|---|
 | `summary_status` | `completed`, `insufficient_context`, `failed` 중 하나 |
-| `one_line_summary` | 한 줄 요약. 다국어 지원 대상 |
-| `readme_summary` | README 기반 요약. 다국어 지원 대상 |
-| `project_purpose` | 프로젝트 목적 요약. 다국어 지원 대상 |
+| `one_line_summary` | 한 줄 요약. 한국어 단일 문자열 |
+| `readme_summary` | README 기반 요약. 한국어 단일 문자열 |
+| `project_purpose` | 프로젝트 목적 요약. 한국어 단일 문자열 |
 | `target_users` | README 기준 예상 대상 사용자 목록 |
-| `possible_agent_relevance` | AgentHub 관점의 임시 연관성 힌트 |
+| `possible_agent_relevance` | AgentHub 관점의 임시 연관성 힌트 (최종 분류/점수가 아닌 임시 힌트) |
 | `followup_hints` | 사용자가 다음에 확인할 파일, 디렉토리, 질문 힌트 |
-| `summary_limitations` | 입력 부족, README 편향, 잘린 입력 등 요약 한계 |
+| `summary_limitations` | 입력 부족, README 편향, 잘린 입력 등 요약 한계. `missing_inputs`, `truncated_inputs`, `notes`를 구분하는 구조화 객체 |
 | `generated_at` | 요약 생성 시각 |
 | `error_message` | 실패 또는 입력 부족 원인 메시지 |
 
@@ -243,16 +245,18 @@ Summary Service는 다음을 수행하지 않는다.
 
 ### 4.2 필드 정의
 
+언어 정책: `one_line_summary`, `readme_summary`, `project_purpose`는 현재 한국어 단일 문자열로 유지한다. `{ ko, en }` 이중언어 객체(LocalizedText)를 사용하지 않는다.
+
 | 필드 | 타입 | Nullable | 설명 | 예시 |
 |---|---|---:|---|---|
-| `summary_status` | string enum | No | 요약 상태 | `completed` |
-| `one_line_summary` | LocalizedText | Yes | 한 줄 요약 | `{ "ko": "AI Agent 워크플로우 도구", "en": "A toolkit for AI agent workflows." }` |
-| `readme_summary` | LocalizedText | Yes | README 기반 요약 | `{ "ko": "...", "en": "..." }` |
-| `project_purpose` | LocalizedText | Yes | 프로젝트 목적 | `{ "ko": "...", "en": "..." }` |
+| `summary_status` | string enum | No | 요약 상태. `completed`, `insufficient_context`, `failed` 중 하나 | `completed` |
+| `one_line_summary` | string | Yes | 한 줄 요약. 한국어 단일 문자열 | `"AI Agent 워크플로우를 만들기 위한 도구 모음"` |
+| `readme_summary` | string | Yes | README 기반 요약. 한국어 단일 문자열 | `"README는 에이전트 워크플로우 실행기와 도구 등록 예제를 설명한다."` |
+| `project_purpose` | string | Yes | 프로젝트 목적. 한국어 단일 문자열 | `"개발자가 에이전트 기반 작업 흐름을 빠르게 구성하도록 돕는다."` |
 | `target_users` | string array | Yes | README 기준 대상 사용자 | `["AI agent developers", "backend developers"]` |
-| `possible_agent_relevance` | object | No | AgentHub 연관성 임시 힌트 | `{ "level": "medium", "reason": "README에 tool-use 흐름이 언급됨" }` |
+| `possible_agent_relevance` | object | No | AgentHub 연관성 임시 힌트. 최종 분류/점수가 아닌 임시 힌트 | `{ "level": "medium", "reason": "README에 tool-use 흐름이 언급됨" }` |
 | `followup_hints` | object | Yes | 후속 확인 힌트 | `{ "files": ["examples/basic_agent.py"], "questions": ["tool 호출 구조는 어디에 있는가?"] }` |
-| `summary_limitations` | object | Yes | 요약 한계 | `{ "missing_inputs": [], "notes": ["README 기준 요약"] }` |
+| `summary_limitations` | object | Yes | 요약 한계. `missing_inputs`, `truncated_inputs`, `notes`를 구분하는 구조화 객체 | `{ "missing_inputs": [], "truncated_inputs": [], "notes": ["README 기준 요약"] }` |
 | `generated_at` | string(date-time) | No | 생성 시각 | `2026-06-12T10:30:00Z` |
 | `error_message` | string | Yes | 실패/입력 부족 메시지 | `README not found` |
 
@@ -285,34 +289,19 @@ Summary Service는 다음을 수행하지 않는다.
       "examples": ["completed"]
     },
     "one_line_summary": {
-      "anyOf": [
-        { "$ref": "#/$defs/LocalizedText" },
-        { "type": "null" }
-      ],
-      "description": "Nullable: Yes. 레포지토리를 한 문장으로 설명하는 요약. 다국어 지원 대상.",
-      "examples": [
-        { "ko": "AI Agent 워크플로우를 만들기 위한 도구 모음", "en": "A toolkit for building AI agent workflows." }
-      ]
+      "type": ["string", "null"],
+      "description": "Nullable: Yes. 레포지토리를 한 문장으로 설명하는 한국어 요약. 언어 정책: 한국어 단일 문자열.",
+      "examples": ["AI Agent 워크플로우를 만들기 위한 도구 모음"]
     },
     "readme_summary": {
-      "anyOf": [
-        { "$ref": "#/$defs/LocalizedText" },
-        { "type": "null" }
-      ],
-      "description": "Nullable: Yes. README에 근거한 3~5문장 수준의 요약.",
-      "examples": [
-        { "ko": "README는 에이전트 워크플로우 실행기와 도구 등록 예제를 설명한다.", "en": "The README describes an agent workflow runner and tool registration examples." }
-      ]
+      "type": ["string", "null"],
+      "description": "Nullable: Yes. README에 근거한 3~5문장 수준의 한국어 요약. 언어 정책: 한국어 단일 문자열.",
+      "examples": ["README는 에이전트 워크플로우 실행기와 도구 등록 예제를 설명한다."]
     },
     "project_purpose": {
-      "anyOf": [
-        { "$ref": "#/$defs/LocalizedText" },
-        { "type": "null" }
-      ],
-      "description": "Nullable: Yes. README와 metadata 기준으로 파악한 프로젝트 목적.",
-      "examples": [
-        { "ko": "개발자가 에이전트 기반 작업 흐름을 빠르게 구성하도록 돕는다.", "en": "It helps developers compose agent-based workflows quickly." }
-      ]
+      "type": ["string", "null"],
+      "description": "Nullable: Yes. README와 metadata 기준으로 파악한 프로젝트 목적. 한국어 단일 문자열.",
+      "examples": ["개발자가 에이전트 기반 작업 흐름을 빠르게 구성하도록 돕는다."]
     },
     "target_users": {
       "anyOf": [
@@ -393,23 +382,6 @@ Summary Service는 다음을 수행하지 않는다.
     }
   },
   "$defs": {
-    "LocalizedText": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["ko", "en"],
-      "properties": {
-        "ko": {
-          "type": "string",
-          "description": "한국어 텍스트.",
-          "examples": ["AI Agent 워크플로우를 만들기 위한 도구 모음"]
-        },
-        "en": {
-          "type": "string",
-          "description": "English text.",
-          "examples": ["A toolkit for building AI agent workflows."]
-        }
-      }
-    },
     "SummaryFollowupHints": {
       "type": "object",
       "additionalProperties": false,
@@ -522,15 +494,15 @@ Activity metadata:
 Generate a RepositorySummary JSON object.
 
 Output requirements:
-- summary_status must be one of: completed, insufficient_context, failed.
-- one_line_summary, readme_summary, and project_purpose must be provided as {"ko": "...", "en": "..."} when enough context exists.
-- possible_agent_relevance must use this fixed shape:
+- summary_status must be one of: completed, insufficient_context, failed. Do not use other status values such as limited.
+- one_line_summary, readme_summary, and project_purpose must be provided as Korean single strings (not {ko, en} objects) when enough context exists.
+- possible_agent_relevance must use this fixed shape (temporary hint, not a final classification or score):
   {
     "level": "high | medium | low | unknown",
     "reason": "README/metadata 기준 AgentHub 연관성 힌트"
   }
 - followup_hints should focus on files, directories, questions, and keywords that help a developer decide whether to inspect the repository further.
-- summary_limitations must clearly state missing inputs, truncated inputs, or README-only limitations.
+- summary_limitations must clearly state missing inputs, truncated inputs, or README-only limitations using this structured object: { "missing_inputs": [], "truncated_inputs": [], "notes": [] }
 ```
 
 ---
@@ -1070,7 +1042,7 @@ AI 출력 품질은 모델 자체 점수가 아니라, 제품 목적에 맞는 �
 | 상태값 적절성 | 입력 부족, 실패, 불확실 상태를 올바르게 구분하는지 | 케이스별 golden sample 비교 |
 | 과장 표현 억제 | 정적 신호 기반 결과를 확정처럼 표현하지 않는지 | 금지 표현/위험 표현 룰 체크 `[추정]` |
 | 팔로우업 유용성 | 사용자가 다음에 볼 파일, 디렉토리, 질문을 얻을 수 있는지 | 수동 평가 rubric `[확인 필요]` |
-| 다국어 일관성 | `ko`와 `en` 요약이 의미상 일치하는지 | 샘플 리뷰 `[확인 필요]` |
+| 언어 정책 준수 | `one_line_summary`, `readme_summary`, `project_purpose`가 한국어 단일 문자열로 생성되는지 | 샘플 리뷰 |
 | 비용 효율 | snapshot 기준 중복 호출을 줄이고 입력/출력 길이를 제한하는지 | 호출 로그, 토큰 사용량 추적 `[확인 필요]` |
 
 ### 10.1 최소 테스트 케이스 후보
