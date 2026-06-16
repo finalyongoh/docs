@@ -7,6 +7,12 @@ from pathlib import Path
 from unittest.mock import patch, MagicMock
 from harness.runner import get_revision_path, get_output_ref, record_manifest_output, main
 
+
+def _sha256(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
 class TestRevision(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -457,12 +463,12 @@ class TestRevision(unittest.TestCase):
                 "review_contract": {"path": "work/review_packet_contract.md", "sha256": "222"}
             },
             "outputs": {
-                "review_product_json": {"path": "outputs/review_product.json", "sha256": "prod_json_hash"},
-                "review_product": {"path": "outputs/review_product.md", "sha256": "prod_md_hash"},
-                "fix_plan_product": {"path": "outputs/fix_plan_product.md", "sha256": "prod_plan_hash"},
-                "review_contract_json": {"path": "outputs/review_contract.json", "sha256": "contract_json_hash"},
-                "review_contract": {"path": "outputs/review_contract.md", "sha256": "contract_md_hash"},
-                "fix_plan_contract": {"path": "outputs/fix_plan_contract.md", "sha256": "contract_plan_hash"}
+                "review_product_json": {"path": "outputs/review_product.json", "sha256": _sha256(rdir / "outputs" / "review_product.json")},
+                "review_product": {"path": "outputs/review_product.md", "sha256": _sha256(rdir / "outputs" / "review_product.md")},
+                "fix_plan_product": {"path": "outputs/fix_plan_product.md", "sha256": _sha256(rdir / "outputs" / "fix_plan_product.md")},
+                "review_contract_json": {"path": "outputs/review_contract.json", "sha256": _sha256(rdir / "outputs" / "review_contract.json")},
+                "review_contract": {"path": "outputs/review_contract.md", "sha256": _sha256(rdir / "outputs" / "review_contract.md")},
+                "fix_plan_contract": {"path": "outputs/fix_plan_contract.md", "sha256": _sha256(rdir / "outputs" / "fix_plan_contract.md")}
             },
             "status": "contract_review_recorded"
         }
@@ -649,4 +655,3 @@ class TestRevision(unittest.TestCase):
         self.assertIn("## 2. Recommended Suggestions", merged_md)
         self.assertIn("prod_fix_1", merged_md)
         self.assertIn("API_SPEC.md", merged_md)
-

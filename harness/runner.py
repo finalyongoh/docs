@@ -576,10 +576,22 @@ def assert_merged_review_fresh(manifest: dict[str, Any], rdir: Path) -> None:
     if not review_ref:
         return
     for item in review_ref.get("merged_from", []):
+        pass_name = item.get("pass_name")
         rel_path = item.get("path")
         expected_sha = item.get("sha256")
         if not rel_path or not expected_sha:
             raise SystemExit("[Error] review_merged_json merged_from entry is missing path or sha256.")
+        if not pass_name:
+            raise SystemExit("[Error] review_merged_json merged_from entry is missing pass_name.")
+        current_ref = get_output_ref(manifest, f"review_{pass_name}_json")
+        if not current_ref or not current_ref.get("path") or not current_ref.get("sha256"):
+            raise SystemExit(f"[Error] Current review pass output is missing for merged pass: {pass_name}")
+        if current_ref["path"] != rel_path or current_ref["sha256"] != expected_sha:
+            raise SystemExit(
+                f"[Error] Merged review is stale: pass '{pass_name}' now points to "
+                f"{current_ref['path']} ({current_ref['sha256']}), but merged review used "
+                f"{rel_path} ({expected_sha})."
+            )
         pass_path = rdir / rel_path
         if not pass_path.exists():
             raise SystemExit(f"[Error] Merged review source not found: {rel_path}")
@@ -615,12 +627,72 @@ def suggestion_allowed_files(review_data: dict[str, Any]) -> dict[str, set[str]]
     return allowed_by_id
 
 
-def fix_baseline_by_path(manifest: dict[str, Any]) -> dict[str, str]:
-    baseline = manifest.get("fix_baseline")
-    if not isinstance(baseline, list) or not baseline:
-        raise SystemExit("[Error] Missing manifest fix_baseline. Run prepare-fix before record-fix.")
+def append_fix_baseline(
+    manifest: dict[str, Any],
+    current_records: list[dict[str, str]],
+    approved_only: bool,
+) -> str:
+    baselines = manifest.setdefault("fix_baselines", [])
+    if not isinstance(baselines, list):
+        raise SystemExit("[Error] manifest fix_baselines must be a list.")
+    prefix = "approved_fix" if approved_only else "fix"
+    next_index = 1 + sum(
+        1
+        for item in baselines
+        if isinstance(item, dict) and str(item.get("baseline_id", "")).startswith(f"{prefix}_")
+    )
+    baseline_id = f"{prefix}_{next_index:02d}"
+    baselines.append(
+        {
+            "baseline_id": baseline_id,
+            "created_at": now_iso(),
+            "mode": "approved_only" if approved_only else "auto_and_proposal",
+            "files": current_records,
+        }
+    )
+    return baseline_id
+
+
+def get_fix_baseline(manifest: dict[str, Any], baseline_id: str | None = None) -> dict[str, Any]:
+    baselines = manifest.get("fix_baselines")
+    if isinstance(baselines, list) and baselines:
+        if baseline_id:
+            for baseline in baselines:
+                if isinstance(baseline, dict) and baseline.get("baseline_id") == baseline_id:
+                    return baseline
+            raise SystemExit(f"[Error] Unknown fix baseline_id: {baseline_id}")
+        return baselines[-1]
+
+    legacy = manifest.get("fix_baseline")
+    if isinstance(legacy, list) and legacy:
+        return {"baseline_id": baseline_id or "legacy_fix_baseline", "files": legacy}
+
+    raise SystemExit("[Error] Missing manifest fix_baselines. Run prepare-fix before record-fix.")
+
+
+def latest_unused_fix_baseline_id(manifest: dict[str, Any]) -> str:
+    baselines = manifest.get("fix_baselines")
+    if not isinstance(baselines, list) or not baselines:
+        return get_fix_baseline(manifest).get("baseline_id", "legacy_fix_baseline")
+    used = {
+        str(fix.get("baseline_id"))
+        for fix in manifest.get("fixes", [])
+        if isinstance(fix, dict) and fix.get("baseline_id")
+    }
+    for baseline in baselines:
+        baseline_id = str(baseline.get("baseline_id", ""))
+        if baseline_id and baseline_id not in used:
+            return baseline_id
+    return str(baselines[-1].get("baseline_id", ""))
+
+
+def fix_baseline_by_path(manifest: dict[str, Any], baseline_id: str | None = None) -> dict[str, str]:
+    baseline = get_fix_baseline(manifest, baseline_id)
+    files = baseline.get("files")
+    if not isinstance(files, list) or not files:
+        raise SystemExit(f"[Error] Fix baseline '{baseline.get('baseline_id')}' has no files.")
     mapping = {}
-    for item in baseline:
+    for item in files:
         path = item.get("source_path") or item.get("path")
         sha = item.get("sha256")
         if path and sha:
@@ -628,11 +700,17 @@ def fix_baseline_by_path(manifest: dict[str, Any]) -> dict[str, str]:
     return mapping
 
 
-def validate_fix_log_against_manifest(data: dict[str, Any], manifest: dict[str, Any], rdir: Path) -> None:
+def validate_fix_log_against_manifest(
+    data: dict[str, Any],
+    manifest: dict[str, Any],
+    rdir: Path,
+    baseline_id: str | None = None,
+    verify_current_after: bool = True,
+) -> None:
     review_data = load_current_review_data(manifest, rdir)
     validate_review_data(review_data, allow_legacy_defaults=True)
     allowed_by_id = suggestion_allowed_files(review_data)
-    baseline = fix_baseline_by_path(manifest)
+    baseline = fix_baseline_by_path(manifest, baseline_id or data.get("baseline_id"))
     affected_paths = set()
 
     for i, fix in enumerate(data.get("fixes", [])):
@@ -663,15 +741,16 @@ def validate_fix_log_against_manifest(data: dict[str, Any], manifest: dict[str, 
                     f"[Error] fixes[{i}].affected_files[{j}] before_sha256 == after_sha256: "
                     f"file was not actually changed"
                 )
-            actual_file = root_dir() / file_path_str
-            if not actual_file.exists():
-                raise SystemExit(f"[Error] fixes[{i}].affected_files[{j}] file not found: {file_path_str}")
-            actual_sha = sha256_file(actual_file)
-            if actual_sha != after_sha:
-                raise SystemExit(
-                    f"[Error] fixes[{i}].affected_files[{j}] after_sha256 mismatch: "
-                    f"expected {after_sha}, got {actual_sha}"
-                )
+            if verify_current_after:
+                actual_file = root_dir() / file_path_str
+                if not actual_file.exists():
+                    raise SystemExit(f"[Error] fixes[{i}].affected_files[{j}] file not found: {file_path_str}")
+                actual_sha = sha256_file(actual_file)
+                if actual_sha != after_sha:
+                    raise SystemExit(
+                        f"[Error] fixes[{i}].affected_files[{j}] after_sha256 mismatch: "
+                        f"expected {after_sha}, got {actual_sha}"
+                    )
             affected_paths.add(file_path_str)
 
     if (root_dir() / ".git").exists():
@@ -699,12 +778,62 @@ def validate_recheck_coverage(manifest: dict[str, Any], rdir: Path, recheck_data
     if not (get_output_ref(manifest, "review_merged_json") or get_output_ref(manifest, "review_result_json")):
         return
     review_data = load_current_review_data(manifest, rdir)
-    original_issue_ids = {issue["id"] for issue in review_data.get("issues", [])}
-    recheck_covered_ids = {r["issue_id"] for r in recheck_data.get("recheck_results", [])}
+    original_by_id = {str(issue["id"]): issue for issue in review_data.get("issues", [])}
+    original_issue_ids = set(original_by_id)
+    seen_ids: set[str] = set()
+    duplicate_ids: set[str] = set()
+    recheck_covered_ids: set[str] = set()
+    for index, result in enumerate(recheck_data.get("recheck_results", [])):
+        issue_id = str(result.get("issue_id", ""))
+        if issue_id in seen_ids:
+            duplicate_ids.add(issue_id)
+        seen_ids.add(issue_id)
+        recheck_covered_ids.add(issue_id)
+        if issue_id in original_by_id:
+            expected_condition = str(original_by_id[issue_id].get("recheck_condition", ""))
+            actual_condition = str(result.get("recheck_condition", ""))
+            if actual_condition != expected_condition:
+                raise SystemExit(
+                    f"[Error] recheck_results[{index}] recheck_condition mismatch for issue_id "
+                    f"{issue_id}: expected {expected_condition!r}, got {actual_condition!r}"
+                )
+    if duplicate_ids:
+        raise SystemExit(
+            f"[Error] Recheck contains duplicate issue IDs: {', '.join(sorted(duplicate_ids))}"
+        )
+    unknown_ids = recheck_covered_ids - original_issue_ids
+    if unknown_ids:
+        raise SystemExit(
+            f"[Error] Recheck contains unknown issue IDs: {', '.join(sorted(unknown_ids))}"
+        )
     missing_ids = original_issue_ids - recheck_covered_ids
     if missing_ids:
         raise SystemExit(
             f"[Error] Recheck does not cover all issues. Missing issue IDs: {', '.join(sorted(missing_ids))}"
+        )
+
+
+def validate_critical_major_recheck_status(
+    manifest: dict[str, Any],
+    rdir: Path,
+    recheck_data: dict[str, Any],
+) -> None:
+    review_data = load_current_review_data(manifest, rdir)
+    severity_by_id = {
+        str(issue.get("id")): str(issue.get("severity", ""))
+        for issue in review_data.get("issues", [])
+    }
+    blocking = []
+    for result in recheck_data.get("recheck_results", []):
+        issue_id = str(result.get("issue_id", ""))
+        severity = severity_by_id.get(issue_id)
+        status = normalize_recheck_status(str(result.get("status", "")))
+        if severity in {"Critical", "Major"} and status in {"unresolved", "partially_resolved", "pending"}:
+            blocking.append(f"{issue_id} ({severity}: {status})")
+    if blocking:
+        raise SystemExit(
+            "[Error] Cannot validate run while Critical/Major issues remain unresolved: "
+            + ", ".join(blocking)
         )
 
 
@@ -888,6 +1017,7 @@ def render_fix_packet(run_id: str, review_data: dict[str, Any], fix_plan: str, c
 ## Fix Log JSON Contract
 ```json
 {{
+  "baseline_id": "string",
   "fixes": [{{
     "change_group_id": "string",
     "suggestion_ids": ["string"],
@@ -1327,8 +1457,6 @@ def cmd_prepare_fix(args: argparse.Namespace) -> None:
     else:
         if manifest.get("work_packets", {}).get("fix"):
             raise SystemExit("[Error] Fix packet already exists and is immutable. Use prepare-approved-fix for approved groups.")
-    current_records = current_artifact_records(manifest.get("inputs", []))
-    manifest["fix_baseline"] = current_records
     if approved_only:
         existing = [key for key in manifest.get("work_packets", {}) if key.startswith("approved_fix")]
         packet_index = len(existing) + 1
@@ -1340,8 +1468,12 @@ def cmd_prepare_fix(args: argparse.Namespace) -> None:
     packet = rdir / "work" / packet_name
     if packet.exists():
         raise SystemExit(f"[Error] Fix packet already exists and is immutable: {packet}")
+    current_records = current_artifact_records(manifest.get("inputs", []))
+    baseline_id = append_fix_baseline(manifest, current_records, approved_only)
     packet.write_text(render_fix_packet(run_id, review_data, fix_plan_path.read_text(encoding="utf-8"), current_records, approved_only), encoding="utf-8")
-    manifest.setdefault("work_packets", {})[packet_key] = path_record(packet, rdir)
+    packet_record = path_record(packet, rdir)
+    packet_record["baseline_id"] = baseline_id
+    manifest.setdefault("work_packets", {})[packet_key] = packet_record
     manifest["status"] = "approved_fix_prepared" if approved_only else "fix_prepared"
     write_manifest(rdir, manifest)
     print(f"[Harness] Fix packet prepared: {packet}")
@@ -1358,7 +1490,11 @@ def cmd_record_fix(args: argparse.Namespace) -> None:
             raise SystemExit(f"[Error] Missing record input: {src}")
     data = json.loads(fix_json_src.read_text(encoding="utf-8"))
     validate_fix_log(data)
-    validate_fix_log_against_manifest(data, manifest, rdir)
+    baseline_id = str(data.get("baseline_id") or latest_unused_fix_baseline_id(manifest))
+    if not baseline_id:
+        raise SystemExit("[Error] Missing fix baseline_id. Run prepare-fix before record-fix.")
+    validate_fix_log_against_manifest(data, manifest, rdir, baseline_id)
+    data.setdefault("baseline_id", baseline_id)
 
     # Gate: must have at least 1 fix entry
     fixes = data.get("fixes", [])
@@ -1375,7 +1511,13 @@ def cmd_record_fix(args: argparse.Namespace) -> None:
     md_target = get_revision_path(outputs / f"fix_log_{index:02d}.md")
     write_json(json_target, data)
     safe_copy2(fix_md_src, md_target)
-    record = {"index": index, "created_at": now_iso(), "fix_log_json": path_record(json_target, rdir), "fix_log": path_record(md_target, rdir)}
+    record = {
+        "index": index,
+        "created_at": now_iso(),
+        "baseline_id": baseline_id,
+        "fix_log_json": path_record(json_target, rdir),
+        "fix_log": path_record(md_target, rdir),
+    }
     manifest.setdefault("fixes", []).append(record)
     record_manifest_output(manifest, f"fix_log_{index:02d}_json", record["fix_log_json"])
     record_manifest_output(manifest, f"fix_log_{index:02d}", record["fix_log"])
@@ -1532,7 +1674,13 @@ def cmd_validate_run(args: argparse.Namespace) -> None:
             raise SystemExit(f"[Error] Fix log not found: {fix_ref['path']}")
         fix_data = json.loads(fix_path.read_text(encoding="utf-8"))
         validate_fix_log(fix_data)
-        validate_fix_log_against_manifest(fix_data, manifest, rdir)
+        validate_fix_log_against_manifest(
+            fix_data,
+            manifest,
+            rdir,
+            fix_record.get("baseline_id"),
+            verify_current_after=False,
+        )
 
     recheck_ref = get_output_ref(manifest, "recheck_result_json")
     if not recheck_ref:
@@ -1543,6 +1691,7 @@ def cmd_validate_run(args: argparse.Namespace) -> None:
     recheck_data = json.loads(recheck_path.read_text(encoding="utf-8"))
     validate_recheck_data(recheck_data)
     validate_recheck_coverage(manifest, rdir, recheck_data)
+    validate_critical_major_recheck_status(manifest, rdir, recheck_data)
 
     manifest["status"] = "validated"
     manifest["validated_at"] = now_iso()

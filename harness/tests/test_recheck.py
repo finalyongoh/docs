@@ -369,8 +369,8 @@ class TestRecheckAtomicConditionsV2(unittest.TestCase):
         # Create a merged review with two issues
         merged_review = {
             "issues": [
-                {"id": "issue_001", "title": "First issue"},
-                {"id": "issue_002", "title": "Second issue"}
+                {"id": "issue_001", "title": "First issue", "recheck_condition": "X updated"},
+                {"id": "issue_002", "title": "Second issue", "recheck_condition": "Y updated"}
             ]
         }
         merged_review_path = test_dir_path / "review_merged.json"
