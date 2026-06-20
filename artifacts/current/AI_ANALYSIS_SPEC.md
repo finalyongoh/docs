@@ -19,41 +19,21 @@
 이 문서는 다음 범위를 다룬다.
 
 1. Summary Service와 Analysis Agent의 책임 분리
-2. AI 요약/분석 파이프라인의 전체 흐름
-3. Summary Service의 입력, 출력, 상태, 한계, 프롬프트 초안, JSON Schema 초안
-4. Analysis Agent의 입력, 출력, 상태, 한계, 프롬프트 초안, JSON Schema 초안
-5. API/UI에서 사용자에게 표시해야 하는 상태 및 불확실성 원칙
-6. LLM 출력 품질을 확인하기 위한 평가 기준
+2. AgentHub의 AI 분석은 **배치/Job/Worker가 비동기로 생성해 DB에 저장하는 1차 Summary Service**와, 사용자의 요청에 의해 비동기로 실행되는 **2차 Analysis Agent**로 분리한다. 사용자 조회 API는 저장된 최신 Summary를 조회하며, 요청 시 실시간으로 Summary를 생성하지 않는다.
 
-MVP 단계의 AI 분석은 정적 입력 기반의 **대조**, **후보 진단**, **팔로우업 힌트** 수준으로 제한한다. 코드 실행, 런타임 추적, benchmark 실행, 모든 언어별 AST 분석, 취약점 판정, 성능 판정을 포함하지 않는다.
+Analysis Agent는 사용자가 레포지토리 상세 화면에서 분석을 요청할 때 실행한다. Spring Backend는 분석 요청을 접수하고 `repository_analyses`에 실행 상태를 생성한 뒤, AgentTrace 분석 API를 비동기로 호출한다.
 
----
+분석 흐름은 다음 단계로 구성된다.
 
-## 2. 전체 AI 분석 구조
-
-AgentHub의 AI 분석은 **배치/Job/Worker가 비동기로 생성해 DB에 저장하는 1차 Summary Service**와, 사용자의 요청에 의해 비동기로 실행되는 **2차 Analysis Agent**로 분리한다. 사용자 조회 API는 저장된 최신 Summary를 조회하며, 요청 시 실시간으로 Summary를 생성하지 않는다.
-
-Analysis Agent는 사용자가 레포지토리 상세 화면에서 분석을 요청할 때 실행한다.
-
-Spring Backend는 분석 요청을 접수하고 repository_analyses에 실행 상태를 생성한 뒤,
-AgentTrace 분석 API를 비동기로 호출한다.
-
-분석 중 근거가 판정 기준을 충족하지 못하면 검색 조건과 탐색 범위를 보완하여 다시 탐색한다.
-추가 탐색 가능성이 남아 있는 상태에서는 불완전한 Claim을 확정하지 않는다.
-
-더 이상 탐색할 데이터가 없거나 반복 한도에 도달한 경우에만
-INSUFFICIENT_EVIDENCE 상태로 종료하고, 그 이유와 분석 한계를 결과에 포함한다.
-
-전체 흐름은 다음 순서를 기준으로 한다.
-
-1. `RepositoryBatchJob - Collector Step`
-2. `RepositoryBatchJob - Summary Step` (비동기 배치 생성 후 `repository_summaries`에 저장)
-3. `사용자 분석 요청` (Spring Backend 접수 후 비동기 호출)
-4. `AgentTrace Analysis API` (비동기 실행 및 추가 탐색)
-5. `repository_summaries` / `repository_analyses` 조회 API (저장된 최신 결과 반환)
-6. `repository_analyses` / `analysis_claims` / `evidence_signals` / `risk_signals` 저장
-7. API/UI에서 상태 표시
-8. 재생성이 필요한 경우 Admin 비동기 Job으로 분리 실행
+1. **입력 수집**: Snapshot과 파일 본문을 수집하고, 결과에 따라 정상 분석·제한 분석·복구 시도·실패 중 하나로 분기한다.
+2. **전처리**: 파일 본문을 파일 경계를 유지하면서 Chunk 단위로 분할하고, 경로·Chunk ID·위치를 기록한 ChunkIndex를 구성한다.
+3. **분석 범위 확인 및 Claim 추출**: `analysis_precheck`가 분석 가능 여부를 판단하고, `claim_analyzer`가 README에서 검증할 Claim 목록을 추출한다. Summary Service의 요약문·프로젝트 목적은 재생성하지 않는다.
+4. **EvidenceTask 계획**: `analysis_planner`가 Claim을 관련 파일 영역 기준으로 그룹화하여 EvidenceTask를 구성한다. 각 Task에는 `required` 여부가 부여된다.
+5. **Task별 근거 탐색·평가**: Task별로 관련 Chunk를 탐색하고, 3만 자 제한에 맞춰 TaskPart로 분할하여 평가한다. 근거 부족 시 `task_search_attempt` 한도 내에서 추가 탐색한다.
+6. **결과 통합**: 모든 Task 결과를 하나의 기능·기술 스택·Claim 판정·아키텍처 요약으로 통합하고, 부분 성공 여부를 결정한다.
+7. **Quality Gate**: 출력 형식 오류 또는 특정 Task 근거 누락을 감지하면 해당 부분만 `quality_repair_attempt` 한도 내에서 보완한다.
+8. **저장**: 최종 결과와 상태를 `repository_analyses`, `analysis_claims`, `evidence_signals`, `risk_signals`에 저장한다.
+9. 재생성이 필요한 경우 Admin 비동기 Job으로 분리 실행
 
 ```mermaid
 flowchart TD
@@ -66,40 +46,73 @@ flowchart TD
     RepoMeta --> SummaryStep[RepositoryBatchJob - Summary Step]
     RepoFiles --> SummaryStep
     Snapshot --> SummaryStep
-
     SummaryStep --> SummaryDB[(repository_summaries)]
 
     User[사용자 분석 요청] --> Backend[Spring Backend]
-    Backend -->|분석 실행 생성| AnalysisAPI[AgentTrace Analysis API]
-    AnalysisAPI --> collect_snapshot[collect_snapshot]
+    Backend --> |분석 실행 상태 생성| AnalysisAPI[AgentTrace Analysis API]
 
-    collect_snapshot --> AnalysisAgent[Analysis Agent]
-    RepoMeta --> AnalysisAgent
-    RepoFiles --> AnalysisAgent
-    Snapshot --> AnalysisAgent
-    SummaryDB --> AnalysisAgent
+    RepoMeta --> AnalysisAPI
+    RepoFiles --> AnalysisAPI
+    Snapshot --> AnalysisAPI
+    SummaryDB --> |한계 및 힌트 참고| AnalysisAPI
 
-    AnalysisAgent --> AnalysesDB[(repository_analyses)]
-    AnalysisAgent --> ClaimsDB[(analysis_claims)]
-    AnalysisAgent --> EvidenceDB[(evidence_signals)]
-    AnalysisAgent --> RiskDB[(risk_signals)]
+    AnalysisAPI --> collect_inputs[입력 수집]
+
+    collect_inputs --> |필수 입력 정상| content_preprocessor[파일 본문 전처리 및 Chunk 구성]
+    collect_inputs --> |보완 수집 가능| input_recovery[파일 별도 수집 재시도]
+    collect_inputs --> |제한 분석 가능| analysis_precheck
+    collect_inputs --> |필수 입력 실패| fail_analysis[실패 결과 구성]
+    input_recovery --> |성공| content_preprocessor
+    input_recovery --> |실패| analysis_precheck
+
+    content_preprocessor --> analysis_precheck[분석 범위 확인]
+    analysis_precheck --> |분석 대상| claim_analyzer[README Claim 추출]
+    analysis_precheck --> |분석 대상 아님| finalize_analysis
+
+    claim_analyzer --> analysis_planner[EvidenceTask 계획]
+    analysis_planner --> evidence_scout[관련 Chunk 탐색]
+    evidence_scout --> request_builder[TaskPart 구성 3만 자 제한]
+    request_builder --> evidence_evaluator[TaskPart 평가]
+    evidence_evaluator --> task_result_merge[TaskPart 결과 통합]
+
+    task_result_merge --> |근거 충족| finalize_task[Task 결과 확정]
+    task_result_merge --> |추가 탐색 한도 내| evidence_scout
+    task_result_merge --> |한도 초과 또는 탐색 불가| finalize_task
+
+    finalize_task --> all_tasks_done{모든 EvidenceTask 완료?}
+    all_tasks_done -- 아니오 --> evidence_scout
+    all_tasks_done -- 예 --> repository_synthesizer[결과 통합 및 부분 성공 결정]
+
+    repository_synthesizer --> risk_and_followup[Risk 후보 및 팔로우업 경로 생성]
+    risk_and_followup --> finalize_analysis[최종 결과 구성]
+
+    finalize_analysis --> quality_gate[Quality Gate]
+    quality_gate --> |출력 형식 문제| result_repair[형식 보완]
+    quality_gate --> |특정 Task 근거 누락| targeted_evidence_repair[해당 Task만 재탐색]
+    quality_gate --> |보완 한도 초과 또는 품질 충족| persist_analysis
+
+    result_repair --> finalize_analysis
+    targeted_evidence_repair --> finalize_analysis
+    fail_analysis --> persist_analysis
+
+    persist_analysis[결과 및 상태 저장] --> AnalysesDB[(repository_analyses)]
+    persist_analysis --> ClaimsDB[(analysis_claims)]
+    persist_analysis --> EvidenceDB[(evidence_signals)]
+    persist_analysis --> RiskDB[(risk_signals)]
 
     SummaryDB --> API[API]
     AnalysesDB --> API
     ClaimsDB --> API
     EvidenceDB --> API
     RiskDB --> API
-
     API --> UI[API/UI 상태 표시]
-```
-
 ### 2.1 책임 경계
 
 | 구분 | 1차 Summary Service | 2차 Analysis Agent |
 |---|---|---|
 | 목적 | 레포지토리 개요를 빠르게 이해할 수 있는 요약 생성 | README Claim과 정적 파일/디렉토리/설정 신호를 대조해 팔로우업 지점 제공 |
 | 실행 방식 | `RepositoryBatchJob` Worker가 `Summary Step`을 비동기(배치/Job)로 실행 → `repository_summaries`에 저장; 사용자 조회 API는 저장된 결과만 반환 | 사용자 분석 요청 시 `AgentTrace Analysis API` 비동기 호출 |
-| 주요 입력 | metadata, README, topics, primary language, shallow file tree, stars/forks/pushed_at | Summary 결과, README Claim, 주요 파일 신호, shallow file tree, 설정 파일, snapshot |
+| 주요 입력 | metadata, README, topics, primary language, shallow file tree, stars/forks/pushed_at | Summary 결과(참고용), README text, Gitingest 전체 본문(조건부), shallow file tree, 설정 파일, snapshot |
 | 주요 출력 | `repository_summaries` | `repository_analyses`, `analysis_claims`, `evidence_signals`, `risk_signals` |
 | 사용자 가치 | “이 레포가 무엇인지” 빠르게 파악 | “어디를 더 확인해야 하는지” 파악 |
 | MVP 한계 | 구현 근거 대조를 수행하지 않음 | 정적 신호 기반의 대조와 후보 진단으로 제한 |
@@ -525,38 +538,271 @@ Output requirements:
 
 ### 6.1 목적
 
-Analysis Agent의 목적은 1차 Summary 이후 백그라운드에서 실행되어 README Claim과 정적 파일/디렉토리/설정 신호를 대조하고, 사용자가 팔로우업할 지점을 더 구체적으로 파악할 수 있도록 돕는 것이다.
+Analysis Agent의 목적은 사용자 요청에 의해 실행되어 README Claim과 정적 파일/디렉토리/설정 신호를 대조하고, 사용자가 팔로우업할 지점을 더 구체적으로 파악할 수 있도록 돕는 것이다.
+
+1차 Summary Service가 생성한 프로젝트 요약, 목적, 대상 사용자는 재생성하지 않는다. Summary 결과는 입력 한계, 프로젝트 개요, 임시 Agent 관련성 힌트, 후속 확인 파일 후보를 참고하는 데만 사용한다.
 
 MVP의 Analysis Agent는 다음을 제공한다.
 
 - 정적 입력 기반 Agent 유형 후보
-- README Claim 목록
-- Claim별 정적 신호 대조 결과
+- README Claim 목록과 정적 신호 대조 결과
 - 기술 스택 요약 후보
 - Risk 후보 진단
 - 팔로우업 시작 가이드
 - 분석 한계와 불확실성 상태
 
-### 6.2 실행 시점
+### 6.2 실행 시점 및 실행 방식
 
-실행 시점: 사용자 분석 요청 시
-실행 방식: 요청 접수 후 비동기 분석
-실행 단위: repository + snapshot
-재분석 기준: 사용자의 재분석 요청 또는 snapshot 변경
+| 항목 | 내용 |
+|---|---|
+| 실행 시점 | 사용자 분석 요청 시 |
+| 실행 방식 | 요청 접수 후 비동기 실행. Spring Backend가 `repository_analyses`에 실행 상태를 생성하고 AgentTrace Analysis API를 비동기로 호출한다. |
+| 실행 단위 | repository + snapshot |
+| 재분석 기준 | 사용자의 재분석 요청 또는 snapshot 변경 |
 
-### 6.3 입력 데이터
+### 6.3 입력 수집 및 부분 실패 정책
+
+Analysis Agent의 입력 수집은 Snapshot, Gitingest 전체 파일 본문, 기존 Summary 결과를 포함한다. 수집 결과에 따라 다음 네 가지 경로로 분기한다.
+
+#### 6.3.1 입력 경로 분기
+
+| 상태 | 조건 | 처리 방식 |
+|---|---|---|
+| 정상 분석 | Snapshot + README + file tree + Gitingest 전체 본문 확보 | `content_preprocessor`로 진행 |
+| 제한 분석 | Snapshot + README + file tree 확보, 전체 파일 본문 없음 | 분석 계속. 본문 근거가 필요한 Task는 `INSUFFICIENT_EVIDENCE`로 종료 |
+| 복구 시도 | Gitingest 호출 실패 또는 일부 파일 누락 | 해당 파일만 별도 재수집. 성공 시 정상 분석, 실패 시 제한 분석 |
+| 전체 실패 | Snapshot ID 확인 실패, Repository 식별 실패, README와 file tree 모두 없음 | `fail_analysis`로 분기, `FAILED` 상태로 저장 |
+
+#### 6.3.2 입력 데이터 정의
 
 | 입력 | 설명 | 필수 여부 | 비고 |
 |---|---|---:|---|
 | repository metadata | 레포지토리 기본 정보 | 필수 | full_name, URL, description, primary_language 등 |
 | repository snapshot | stars, forks, pushed_at, captured_at | 필수 | Stale 판단 기준 |
-| Summary 결과 | 1차 요약 및 limitations | 필수 | Summary의 한계를 Analysis가 이어받음 |
+| Summary 결과 | 1차 요약의 한계, 프로젝트 개요, 임시 힌트 | 참고용 | Summary의 Claim 목록이 아닌 참고 정보로만 사용. Claim은 `claim_analyzer`가 README에서 직접 추출한다. |
 | README text | Claim 추출 기준 | 조건부 필수 | 없으면 `insufficient_evidence` 가능 |
 | shallow file tree | 디렉토리/파일 패턴 대조 | 필수에 가까움 | `[확인 필요]` 최소 depth |
+| Gitingest 전체 본문 | 파일별 소스 본문 | 조건부 | 없을 경우 제한 분석으로 진행 |
 | 주요 설정 파일 텍스트 | package.json, pyproject.toml, pom.xml 등 | 선택 | 기술 스택 후보 식별 |
-| 주요 파일 신호 | `tools/`, `skills/`, `eval/`, `benchmarks/`, `mcp/` 등 | 선택 | evidence_signals 후보 |
 
-### 6.4 출력 데이터
+### 6.4 ContentChunk와 ChunkIndex
+
+Gitingest 전체 본문은 한 번의 LLM 요청으로 처리하기 어려우므로, 파일 경계를 유지하면서 작은 단위로 분할한다.
+
+#### 6.4.1 ContentChunk
+
+파일 본문의 분할 단위이다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `chunk_id` | string | 청크 고유 ID. 예: `chunk-001` |
+| `file_path` | string | 원본 파일 경로 |
+| `content` | string | 파일 본문 중 해당 청크 내용 |
+| `start_byte` | integer | 원본 파일 내 시작 위치 |
+| `end_byte` | integer | 원본 파일 내 종료 위치 |
+| `is_partial` | boolean | 파일이 여러 Chunk로 분할된 경우 true |
+
+#### 6.4.2 ChunkIndex
+
+ContentChunk를 파일 경로와 키워드 기준으로 탐색할 수 있도록 구성하는 인덱스 구조이다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `file_path` | string | 파일 경로 |
+| `chunk_ids` | string[] | 해당 파일의 Chunk ID 목록 |
+| `keywords` | string[] | 파일명·경로·내용에서 추출한 탐색 키워드 |
+| `chunk_count` | integer | 청크 수 |
+
+### 6.5 analysis_precheck와 claim_analyzer
+
+#### 6.5.1 analysis_precheck
+
+`analysis_precheck`는 분석을 시작하기 전에 다음을 확인한다.
+
+- 분석 가능한 최소 입력이 갖춰졌는지 (README 또는 file tree 존재 여부)
+- AgentHub 분석 범위에 해당하는지 (Agent·MCP·Skill·Eval 관련 가능성)
+- 제한 분석인 경우 어떤 입력이 없는지 기록
+
+분석 대상이 아니거나 최소 입력이 없으면 `finalize_analysis`로 분기하고, Claim 추출과 EvidenceTask를 생성하지 않는다.
+
+#### 6.5.2 claim_analyzer
+
+`claim_analyzer`는 README에서 분석 대상 Claim 목록을 추출한다.
+
+**재생성하지 않는 것**: Summary Service가 제공하는 한 줄 요약, README 요약, 프로젝트 목적, 대상 사용자
+
+**추출하는 것**: 레포지토리가 무엇을 제공한다고 주장하는지 — 기능, 통합, 지원 방식에 관한 README의 주요 명제
+
+Summary 결과는 입력 한계, 프로젝트 개요, 임시 Agent 관련성 힌트, 후속 확인 파일 후보를 참고하는 데만 사용한다.
+
+```text
+claim_analyzer 책임
+→ README에서 검증할 Claim 목록 추출
+→ Claim 출처(문단·섹션) 기록
+→ Summary 요약문 재생성 금지
+```
+
+### 6.6 AnalysisPlan과 EvidenceTask
+
+#### 6.6.1 AnalysisPlan
+
+`analysis_planner`가 생성하는 실행 계획 구조이다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `plan_id` | string | 계획 고유 ID |
+| `repository_id` | string | 대상 레포지토리 ID |
+| `tasks` | EvidenceTask[] | 구성된 Task 목록 |
+| `created_at` | string(date-time) | 계획 생성 시각 |
+
+#### 6.6.2 EvidenceTask
+
+관련 Claim을 기능 영역 기준으로 그룹화한 분석 단위이다. `analysis_planner`는 의미 단위를 결정하고, 물리적 요청 분할은 `request_builder`가 담당한다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `task_id` | string | Task 고유 ID |
+| `claims` | string[] | 이 Task에서 검증할 Claim 목록 |
+| `target_paths` | string[] | 탐색 우선순위 파일·디렉토리 경로 |
+| `required` | boolean | true이면 이 Task 실패 시 최종 상태가 `insufficient_evidence` 가능 |
+| `status` | string | `PENDING`, `RESOLVED`, `INSUFFICIENT_EVIDENCE` 중 하나 |
+| `result` | EvidenceTaskResult | Task 완료 후 채워지는 결과 |
+
+**EvidenceTask 구성 예시**
+
+```text
+Task: MCP 서버 구현 확인  (required: true)
+Claims:
+  - MCP 서버를 제공한다
+  - Tool 등록을 지원한다
+  - stdio transport를 지원한다
+target_paths: ["src/", "server.py", "mcp/"]
+```
+
+`analysis_planner`는 예상 입력 크기를 고려하여 너무 큰 Task는 사전 분리한다.
+
+### 6.7 EvidenceTask 탐색·평가·종료 조건
+
+#### 6.7.1 탐색 흐름
+
+| 단계 | 구성 요소 | 역할 |
+|---|---|---|
+| 1 | `evidence_scout` | ChunkIndex를 이용해 Task의 `target_paths`와 Claim에 관련된 Chunk 후보 탐색 |
+| 2 | `request_builder` | 탐색된 Chunk를 3만 자 제한에 맞게 TaskPart로 분할 |
+| 3 | `evidence_evaluator` | 각 TaskPart를 LLM으로 평가 |
+| 4 | `task_result_merge` | TaskPart 평가 결과를 하나의 EvidenceTaskResult로 통합 |
+
+#### 6.7.2 task_search_attempt 한도
+
+| 항목 | 내용 |
+|---|---|
+| 정의 | EvidenceTask 하나에 대한 추가 탐색 반복 횟수 |
+| 기본 횟수 | `[확인 필요]` |
+| 한도 초과 시 | 현재까지의 근거로 `finalize_task` 실행, Task를 `INSUFFICIENT_EVIDENCE`로 종료 |
+| 초과 기록 | `EvidenceTaskResult.search_limit_reached: true`로 표시 |
+
+#### 6.7.3 종료 조건
+
+| 조건 | 처리 |
+|---|---|
+| 근거 충족 | Task를 `RESOLVED`로 종료 |
+| 추가 탐색 가능 + 한도 내 | `evidence_scout`으로 재탐색 |
+| 탐색할 새 Chunk 없음 | Task를 `INSUFFICIENT_EVIDENCE`로 종료 |
+| `task_search_attempt` 한도 초과 | Task를 `INSUFFICIENT_EVIDENCE`로 종료 |
+
+### 6.8 요청 크기 제한과 TaskPart 분할
+
+#### 6.8.1 Planner와 RequestBuilder 책임 분리
+
+| 구성 요소 | 책임 |
+|---|---|
+| `analysis_planner` | **의미 단위** Task 구성. 어떤 Claim과 파일 영역을 함께 분석할지 결정 |
+| `request_builder` | **물리적 요청 분할**. Task의 의미를 바꾸지 않고 3만 자 제한에 맞게 TaskPart로 분할 |
+
+#### 6.8.2 EvidenceTaskPart
+
+`request_builder`가 생성하는 단일 LLM 요청 단위이다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `part_id` | string | TaskPart 고유 ID |
+| `task_id` | string | 속하는 EvidenceTask ID |
+| `chunks` | string[] | 포함된 Chunk ID 목록 |
+| `char_count` | integer | 최종 LLM 입력 길이 (3만 자 이하 보장) |
+
+#### 6.8.3 EvidenceTaskResult
+
+Task 평가가 완료된 후 채워지는 결과 구조이다. 여러 TaskPart 평가 결과를 통합한 최종 Task 결과를 담는다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `task_id` | string | 대상 EvidenceTask ID |
+| `status` | string | `RESOLVED` 또는 `INSUFFICIENT_EVIDENCE` |
+| `claim_verdicts` | object[] | Claim별 판정 결과 |
+| `evidence_signal_ids` | string[] | 확인된 근거 신호 ID |
+| `search_limit_reached` | boolean | `task_search_attempt` 한도 초과 여부 |
+| `limitations` | string[] | 이 Task의 분석 한계 메시지 |
+
+### 6.9 결과 통합 및 부분 성공 상태
+
+#### 6.9.1 repository_synthesizer
+
+모든 EvidenceTask 결과를 단일 분석 결과로 통합한다.
+
+- 기능·기술 스택·아키텍처 요약
+- Claim별 최종 판정 (evidence_signal과 연결)
+- Risk 후보 진단
+- 부분 성공 여부 결정
+
+불충분한 Task의 결과는 숨기지 않고 `analysis_limitations`에 포함한다.
+
+#### 6.9.2 부분 성공 상태 결정 규칙
+
+| 상태 | 조건 |
+|---|---|
+| `completed` | `required: true`인 EvidenceTask가 모두 `RESOLVED`로 종료됨 |
+| `completed_with_limitations` | `required: true` Task는 모두 판정됐지만 일부 선택 Task 또는 부가 Claim의 근거가 부족함 |
+| `insufficient_evidence` | `required: true` Task 중 하나 이상이 `INSUFFICIENT_EVIDENCE`로 종료되어 핵심 결과를 신뢰하기 어려움 |
+| `failed` | 입력 획득, 실행, 파싱 등 시스템 실패 |
+
+### 6.10 Quality Gate와 보완 횟수
+
+#### 6.10.1 검증 항목
+
+Quality Gate는 다음을 확인한다.
+
+- 출력 JSON 형식이 스키마를 충족하는지
+- 필수 Task의 근거가 누락된 Claim이 있는지
+- Claim–Evidence 연결 오류가 있는지
+
+#### 6.10.2 보완 경로
+
+| 문제 유형 | 보완 방식 |
+|---|---|
+| 출력 형식 문제 | `result_repair`: 형식만 보완하고 `finalize_analysis`로 복귀 |
+| 특정 Task 근거 누락 | `targeted_evidence_repair`: 해당 Task만 재탐색하고 `finalize_analysis`로 복귀 |
+| 보완 한도 초과 또는 품질 충족 | 한계를 `analysis_limitations`에 포함하고 `persist_analysis`로 진행 |
+
+#### 6.10.3 quality_repair_attempt 한도
+
+| 항목 | 내용 |
+|---|---|
+| 정의 | 전체 분석 결과 생성 후 Quality Gate 수준의 보완 반복 횟수 |
+| 기본 횟수 | `[확인 필요]` |
+| 적용 범위 | `result_repair`와 `targeted_evidence_repair` 합산 횟수 |
+| 한도 초과 시 | 보완 제한 사실을 `analysis_limitations`에 포함하고 저장 |
+
+#### 6.10.4 QualityRepairState
+
+Quality Gate가 보완 상태를 추적하는 내부 구조이다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `repair_attempt` | integer | 현재까지 시도한 보완 횟수 |
+| `last_repair_type` | string | `result_repair` 또는 `targeted_evidence_repair` |
+| `limit_reached` | boolean | `quality_repair_attempt` 한도 초과 여부 |
+
+### 6.11 출력 데이터
 
 | 저장 위치 | 주요 필드 | 설명 |
 |---|---|---|
@@ -574,7 +820,7 @@ MVP의 Analysis Agent는 다음을 제공한다.
 | `risk_signals` | 미확인·주의사항 | 확정 위험 판정이 아니라 추가 확인이 필요한 항목으로 표시한다. |
 | `follow_up_guide` | 다음 확인 순서 | 분석 결과를 확정 결론으로 보완하기 위해 사용자가 확인할 파일, 문서, 질문을 안내한다. |
 
-### 6.5 하지 않는 일
+### 6.12 하지 않는 일
 
 Analysis Agent는 다음을 수행하지 않는다.
 
@@ -585,16 +831,18 @@ Analysis Agent는 다음을 수행하지 않는다.
 - 취약점 여부에 대한 확정 판정
 - 성능, 확장성, 운영 안정성에 대한 단정
 - 커뮤니티 피드백을 자동 분석 결과에 혼합
+- Summary Service가 생성한 요약문, 프로젝트 목적, 대상 사용자 재생성
 
-### 6.6 Analysis 상태
+### 6.13 Analysis 상태
 
 | 상태 | 의미 | UI 표시 방향 |
 |---|---|---|
 | `not_requested` | 분석 요청 전 | 상세 분석 대기 |
 | `queued` | 큐에 등록됨 | 비동기 분석 대기 중 |
 | `running` | 분석 실행 중 | 분석 진행 중 |
-| `completed` | 분석 결과 생성 | 정적 신호 기반 분석 결과 표시 |
-| `insufficient_evidence` | 정적 신호 부족 | 근거 신호가 부족함을 경고 |
+| `completed` | `required` EvidenceTask가 모두 `RESOLVED`로 판정됨 | 정적 신호 기반 분석 결과 표시 |
+| `completed_with_limitations` | 필수 Task 판정됐으나 일부 선택 Task 또는 부가 Claim 근거 부족 | 분석 결과 표시, 한계 섹션 함께 표시 |
+| `insufficient_evidence` | 핵심 Claim 또는 필수 Task를 판정할 수 없음 | 근거 신호가 부족함을 경고 |
 | `uncertain_classification` | 대표 유형 분류가 불확실 | 분류 불확실 상태 표시 |
 | `failed` | 실행 또는 파싱 실패 | 분석 실패 및 재분석 안내 |
 | `reanalysis_needed` | snapshot 변경 등으로 기존 결과가 오래됨 | 새 업데이트 이후 미분석 경고 |
@@ -651,12 +899,13 @@ Analysis Agent는 다음을 수행하지 않는다.
         "queued",
         "running",
         "completed",
+        "completed_with_limitations",
         "insufficient_evidence",
         "uncertain_classification",
         "failed",
         "reanalysis_needed"
       ],
-      "description": "Nullable: No. 2차 분석 상태.",
+      "description": "Nullable: No. 2차 분석 상태. completed_with_limitations는 required Task가 모두 판정됐지만 일부 선택 Task 또는 부가 Claim의 근거가 부족한 부분 성공 상태이다.",
       "examples": ["completed"]
     },
     "agent_type": {
@@ -957,10 +1206,13 @@ You must produce structured JSON that matches the RepositoryAnalysis schema.
 
 Rules:
 - Use only the provided inputs.
+- Extract the Claim list directly from the README text. Do not copy claims from the Summary result.
+- Do not regenerate one_line_summary, readme_summary, project_purpose, or target_users. The Summary result is provided only as context for limitations, overview, and hints.
 - Separate README claims from static evidence signals.
 - Treat evidence_signals as static signals for developer follow-up, not as proof of runtime behavior.
 - Do not claim that code execution, tests, benchmarks, runtime tracing, or security assessment has been performed.
 - If static evidence is too weak, set analysis_status to insufficient_evidence.
+- If required EvidenceTasks are all resolved but some optional tasks or secondary claims lack evidence, set analysis_status to completed_with_limitations.
 - If the repository type cannot be classified confidently, set analysis_status to uncertain_classification or agent_type to unknown.
 - Risk signals are candidate warnings only. Phrase them as follow-up items.
 - Preserve the boundary between AI analysis results and community signals.
@@ -1000,7 +1252,7 @@ Required tasks:
 7. Fill analysis_limitations with missing inputs, truncated inputs, and static-analysis limitations.
 
 Output requirements:
-- analysis_status must be one of: not_requested, queued, running, completed, insufficient_evidence, uncertain_classification, failed, reanalysis_needed.
+- analysis_status must be one of: not_requested, queued, running, completed, completed_with_limitations, insufficient_evidence, uncertain_classification, failed, reanalysis_needed.
 - Do not include any facts that are not supported by the provided inputs.
 - Do not merge user/community feedback into AI analysis.
 ```
@@ -1025,6 +1277,7 @@ Output requirements:
 | `queued` | 비동기 분석 대기 중 |
 | `running` | 비동기 분석 진행 중 |
 | `completed` | 정적 신호 기반 Claim 대조, Risk 후보, follow-up guide 표시 |
+| `completed_with_limitations` | 분석 결과 표시. 일부 선택 Task 또는 부가 Claim 근거 부족 안내와 함께 한계 섹션 표시 |
 | `insufficient_evidence` | 정적 신호 부족 경고 표시 |
 | `uncertain_classification` | 대표 유형 분류 불확실 표시 |
 | `failed` | 분석 실패와 재분석 안내 표시 |
@@ -1087,6 +1340,8 @@ MVP에서는 다음 유형의 샘플 레포지토리로 회귀 테스트 세트�
 | 큐 구현 방식 | `[확인 필요]` | DB polling, Redis, MQ 등 구체 구현 |
 | LLM 응답 원문 보관 여부 | `[확인 필요]` | 파싱 실패 디버깅용 원문 저장 정책 및 개인정보/토큰 비용 영향 |
 | 다국어 저장 타입 | `[확인 필요]` | JSONB, TEXT JSON, 별도 컬럼 중 선택 |
+| task_search_attempt 기본 횟수 | `[확인 필요]` | EvidenceTask 하나에 대한 추가 탐색 최대 반복 횟수 |
+| quality_repair_attempt 기본 횟수 | `[확인 필요]` | Quality Gate 수준의 보완 최대 반복 횟수 (result_repair + targeted_evidence_repair 합산 기준) |
 
 ---
 
