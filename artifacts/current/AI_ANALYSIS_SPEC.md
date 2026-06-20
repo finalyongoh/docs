@@ -31,15 +31,26 @@ MVP 단계의 AI 분석은 정적 입력 기반의 **대조**, **후보 진단**
 
 ## 2. 전체 AI 분석 구조
 
-AgentHub의 AI 분석은 **배치/Job/Worker가 비동기로 생성해 DB에 저장하는 1차 Summary Service**와, 1차 요약 이후 백그라운드 큐에서 비동기로 실행되는 **2차 Analysis Agent**로 분리한다. 사용자 조회 API는 저장된 최신 Summary를 조회하며, 요청 시 실시간으로 Summary를 생성하지 않는다.
+AgentHub의 AI 분석은 **배치/Job/Worker가 비동기로 생성해 DB에 저장하는 1차 Summary Service**와, 사용자의 요청에 의해 비동기로 실행되는 **2차 Analysis Agent**로 분리한다. 사용자 조회 API는 저장된 최신 Summary를 조회하며, 요청 시 실시간으로 Summary를 생성하지 않는다.
+
+Analysis Agent는 사용자가 레포지토리 상세 화면에서 분석을 요청할 때 실행한다.
+
+Spring Backend는 분석 요청을 접수하고 repository_analyses에 실행 상태를 생성한 뒤,
+AgentTrace 분석 API를 비동기로 호출한다.
+
+분석 중 근거가 판정 기준을 충족하지 못하면 검색 조건과 탐색 범위를 보완하여 다시 탐색한다.
+추가 탐색 가능성이 남아 있는 상태에서는 불완전한 Claim을 확정하지 않는다.
+
+더 이상 탐색할 데이터가 없거나 반복 한도에 도달한 경우에만
+INSUFFICIENT_EVIDENCE 상태로 종료하고, 그 이유와 분석 한계를 결과에 포함한다.
 
 전체 흐름은 다음 순서를 기준으로 한다.
 
 1. `RepositoryBatchJob - Collector Step`
 2. `RepositoryBatchJob - Summary Step` (비동기 배치 생성 후 `repository_summaries`에 저장)
-3. `Background Queue`
-4. `Analysis Agent`
-5. `repository_summaries` 조회 API (저장된 최신 결과 반환)
+3. `사용자 분석 요청` (Spring Backend 접수 후 비동기 호출)
+4. `AgentTrace Analysis API` (비동기 실행 및 추가 탐색)
+5. `repository_summaries` / `repository_analyses` 조회 API (저장된 최신 결과 반환)
 6. `repository_analyses` / `analysis_claims` / `evidence_signals` / `risk_signals` 저장
 7. API/UI에서 상태 표시
 8. 재생성이 필요한 경우 Admin 비동기 Job으로 분리 실행
@@ -57,9 +68,12 @@ flowchart TD
     Snapshot --> SummaryStep
 
     SummaryStep --> SummaryDB[(repository_summaries)]
-    SummaryStep --> Queue[Background Queue]
 
-    Queue --> AnalysisAgent[Analysis Agent]
+    User[사용자 분석 요청] --> Backend[Spring Backend]
+    Backend -->|분석 실행 생성| AnalysisAPI[AgentTrace Analysis API]
+    AnalysisAPI --> collect_snapshot[collect_snapshot]
+
+    collect_snapshot --> AnalysisAgent[Analysis Agent]
     RepoMeta --> AnalysisAgent
     RepoFiles --> AnalysisAgent
     Snapshot --> AnalysisAgent
@@ -84,7 +98,7 @@ flowchart TD
 | 구분 | 1차 Summary Service | 2차 Analysis Agent |
 |---|---|---|
 | 목적 | 레포지토리 개요를 빠르게 이해할 수 있는 요약 생성 | README Claim과 정적 파일/디렉토리/설정 신호를 대조해 팔로우업 지점 제공 |
-| 실행 방식 | `RepositoryBatchJob` Worker가 `Summary Step`을 비동기(배치/Job)로 실행 → `repository_summaries`에 저장; 사용자 조회 API는 저장된 결과만 반환 | 1차 요약 이후 `Background Queue`를 통해 비동기 실행 |
+| 실행 방식 | `RepositoryBatchJob` Worker가 `Summary Step`을 비동기(배치/Job)로 실행 → `repository_summaries`에 저장; 사용자 조회 API는 저장된 결과만 반환 | 사용자 분석 요청 시 `AgentTrace Analysis API` 비동기 호출 |
 | 주요 입력 | metadata, README, topics, primary language, shallow file tree, stars/forks/pushed_at | Summary 결과, README Claim, 주요 파일 신호, shallow file tree, 설정 파일, snapshot |
 | 주요 출력 | `repository_summaries` | `repository_analyses`, `analysis_claims`, `evidence_signals`, `risk_signals` |
 | 사용자 가치 | “이 레포가 무엇인지” 빠르게 파악 | “어디를 더 확인해야 하는지” 파악 |
@@ -525,13 +539,10 @@ MVP의 Analysis Agent는 다음을 제공한다.
 
 ### 6.2 실행 시점
 
-| 항목 | 내용 |
-|---|---|
-| 실행 위치 | Background Queue Worker |
-| 트리거 | 1차 Summary 저장 이후 `snapshot_id` 기준 큐 인입 |
-| 실행 방식 | 비동기 실행 |
-| 입력 기준 | repository + snapshot + summary 기준 |
-| 재분석 기준 | snapshot 변경, 관리자 재분석 요청, Analysis 실패 또는 `reanalysis_needed` 상태 |
+실행 시점: 사용자 분석 요청 시
+실행 방식: 요청 접수 후 비동기 분석
+실행 단위: repository + snapshot
+재분석 기준: 사용자의 재분석 요청 또는 snapshot 변경
 
 ### 6.3 입력 데이터
 
