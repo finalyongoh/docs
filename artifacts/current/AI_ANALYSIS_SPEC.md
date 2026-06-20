@@ -1491,7 +1491,7 @@ LLM 출력 스키마(`AnalysisResult`)와 Backend 저장 스키마(`RepositoryAn
         }
       },
       "then": {
-        "required": ["error_message"],
+        "required": ["error_message", "analysis_result"],
         "properties": {
           "error_message": {
             "type": "string"
@@ -1600,11 +1600,12 @@ LLM 출력 스키마(`AnalysisResult`)와 Backend 저장 스키마(`RepositoryAn
       "enum": [
         "MCP",
         "Skill",
-        "AgenticWorkflow",
+        "Eval",
         "ToolUse",
-        "AgentFramework",
-        "Extension",
-        "Unknown"
+        "Framework",
+        "Other",
+        "Unknown",
+        null
       ]
     },
     "tech_stack_summary": {
