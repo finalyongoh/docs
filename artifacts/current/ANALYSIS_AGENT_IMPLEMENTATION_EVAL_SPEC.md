@@ -1,32 +1,30 @@
-# AgentHub Analysis Agent 구현 및 평가 연계 명세
+# AgentHub Analysis Agent 평가 연계 명세
+
+> [!IMPORTANT]
+> **평가 전용 문서.** 구현 명세(노드 구조, JSON Schema, Prompt, Quality Gate, 상태 관리)는 [`AI_ANALYSIS_SPEC.md`](./AI_ANALYSIS_SPEC.md)에서 관리한다. 이 문서와 `AI_ANALYSIS_SPEC.md` 사이에 구현 내용이 중복될 경우 **`AI_ANALYSIS_SPEC.md`를 기준**으로 한다.
 
 ## 0. 문서 메타
 
 | 항목 | 내용 |
 |---|---|
-| 문서명 | AgentHub Analysis Agent 구현 및 평가 연계 명세 |
+| 문서명 | AgentHub Analysis Agent 평가 연계 명세 |
 | 경로 | `artifacts/current/ANALYSIS_AGENT_IMPLEMENTATION_EVAL_SPEC.md` |
-| 상태 | 구현 기준 초안 |
-| 기준 문서 | `AI_ANALYSIS_SPEC.md`, `시스템정의서.md`, `시스템설계서.md`, `DB_SCHEMA.md`, `API_SPEC.md` |
+| 상태 | 평가 전용 초안 |
+| 기준 문서 | `AI_ANALYSIS_SPEC.md`(구현 계약), `시스템정의서.md`, `시스템설계서.md`, `DB_SCHEMA.md`, `API_SPEC.md` |
 | 대상 코드 | `finalyongoh/agenttrace`의 `src/agenttrace/agents/analysis/` |
-| 주 사용자 | Analysis Agent 구현자, 평가 데이터셋 작성자, Human Reviewer, LLM-as-Judge 구현자 |
+| 주 사용자 | 평가 데이터셋 작성자, Human Reviewer, LLM-as-Judge 구현자 |
 
 ---
 
 ## 1. 문서 목적
 
-이 문서는 AgentHub의 2차 Analysis Agent를 **어떤 구조로 구현할지** 정의하고, 이후 Human Evaluation 및 LLM-as-Judge 평가 시스템이 동일한 기준으로 분석 결과를 평가할 수 있도록 **평가 입력 계약**을 제공한다.
+이 문서는 Human Evaluation 및 LLM-as-Judge 평가 시스템이 Analysis Agent의 분석 결과를 동일한 기준으로 평가할 수 있도록 **평가 입력 계약**을 제공한다.
 
-이 문서는 다음 두 역할을 동시에 수행한다.
+`AI_ANALYSIS_SPEC.md`가 제품 관점의 입력·출력·상태·Schema·Prompt 계약을 정의한다면, 본 문서는 그 결과를 **평가하기 위한 실행 Trace 보존 요건, 평가 항목, Judge 출력 스키마, Judge Prompt 템플릿**을 다룬다.
 
-1. **구현 명세**
-   - LangGraph 노드와 상태 구조
-   - 입력 수집, Chunk 분할, EvidenceTask 계획
-   - 근거 탐색·평가·보완·종료 조건
-   - 3만 자 요청 제한 처리
-   - 결과 통합, 부분 성공, Quality Gate 및 저장
+이 문서가 다루는 범위:
 
-2. **평가 명세**
+1. **평가 명세**
    - 평가 시 반드시 보존해야 할 실행 Trace
    - Task 단위 및 최종 결과 단위 평가 입력
    - 정적 검사와 LLM-as-Judge의 책임 분리

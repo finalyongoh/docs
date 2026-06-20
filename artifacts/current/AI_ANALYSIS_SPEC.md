@@ -18,8 +18,14 @@
 
 이 문서는 다음 범위를 다룬다.
 
-1. Summary Service와 Analysis Agent의 책임 분리
-2. AgentHub의 AI 분석은 **배치/Job/Worker가 비동기로 생성해 DB에 저장하는 1차 Summary Service**와, 사용자의 요청에 의해 비동기로 실행되는 **2차 Analysis Agent**로 분리한다. 사용자 조회 API는 저장된 최신 Summary를 조회하며, 요청 시 실시간으로 Summary를 생성하지 않는다.
+1. **Summary Service와 Analysis Agent의 책임 분리**: 1차 Summary Service는 배치/Job/Worker가 비동기로 생성해 DB에 저장하며, 사용자 조회 API는 저장된 최신 Summary를 반환한다. 2차 Analysis Agent는 사용자의 요청에 의해 비동기로 실행된다.
+2. **1차 Summary Service 입력·출력·상태·한계**: README와 메타데이터 중심 요약, JSON Schema, Prompt 초안
+3. **2차 Analysis Agent 입력·출력·상태·한계**: README Claim 추출, EvidenceTask 계획, 근거 탐색·평가, Quality Gate, 저장
+4. **LLM 출력 Schema(`AnalysisResult`)와 Backend 저장 Schema(`RepositoryAnalysisRecord`) 분리**: LLM이 반환하는 분석 내용과 Backend가 관리하는 실행 상태·시각·오류 정보를 구분한다.
+5. **노드별 책임 정의**: `claim_analyzer`, `analysis_planner`, `evidence_scout`, `request_builder`, `evidence_evaluator`, `task_result_merge`, `finalize_task`, `repository_synthesizer`, `risk_and_followup`, `finalize_analysis`, `result_repair`, `targeted_evidence_repair`
+6. **Quality Gate 오류 등급**: Warning(limitations 기록 후 저장)과 Critical Error(정상 결과 저장 차단, `persist_failure`로 실패 기록)
+7. **상태 관리 주체**: Backend/Orchestrator 관리 상태와 LLM 최종 분석 상태 구분
+8. **평가 기준 초안**: JSON Schema 적합성, 입력 근거 일치, 책임 분리 등
 
 Analysis Agent는 사용자가 레포지토리 상세 화면에서 분석을 요청할 때 실행한다. Spring Backend는 분석 요청을 접수하고 `repository_analyses`에 실행 상태를 생성한 뒤, AgentTrace 분석 API를 비동기로 호출한다.
 
@@ -99,10 +105,11 @@ flowchart TD
     request_builder --> evidence_evaluator
     evidence_evaluator --> task_result_merge
     task_result_merge --> finalize_task
-    critical_error_handler --> persist_analysis
-    fail_analysis --> persist_analysis
+    critical_error_handler --> persist_failure[실패 기록 저장]
+    fail_analysis --> persist_failure
+    persist_failure --> AnalysesDB
 
-    persist_analysis[결과 및 상태 저장] --> AnalysesDB[(repository_analyses)]
+    persist_analysis[정상 결과 저장] --> AnalysesDB[(repository_analyses)]
     persist_analysis --> ClaimsDB[(analysis_claims)]
     persist_analysis --> EvidenceDB[(evidence_signals)]
     persist_analysis --> RiskDB[(risk_signals)]
@@ -114,6 +121,10 @@ flowchart TD
     RiskDB --> API
     API --> UI[API/UI 상태 표시]
 ```
+
+---
+
+## 2. 전체 AI 분석 구조
 
 ### 2.1 책임 경계
 
@@ -825,15 +836,17 @@ Quality Gate는 문제를 **Warning**과 **Critical Error**로 구분한다.
 | 특정 Task 근거 누락 (선택 Task) | `targeted_evidence_repair` → `evidence_scout` → `request_builder` → `evidence_evaluator` → `task_result_merge` → `finalize_task` 순으로 재탐색 수행 |
 | 보완 한도 초과 | 한계를 `analysis_limitations`에 포함하고 `persist_analysis`로 진행 |
 
-**Critical Error** — 보완 한도 초과 시 정상 결과로 저장하지 않음
+**Critical Error** — 정상 결과 저장 차단. `critical_error_handler` → **`persist_failure`**(실패 기록 저장)로 분기
+
+`persist_failure`는 `persist_analysis`와 별도 경로로 실패 이유(`error_message`)와 `failed` 상태를 `RepositoryAnalysisRecord`에 기록한다. AnalysisResult 본체는 저장하지 않는다.
 
 | Critical Error | 처리 방식 |
 |---|---|
-| JSON Schema 파싱 불가 | 저장 차단. `failed` 상태로 기록 |
-| 존재하지 않는 claim_id / chunk_id 참조 | 저장 차단. 오류 원인을 `error_message`에 기록 |
-| 필수 Task 결과 누락 (`required: true` Task의 result가 없음) | 저장 차단. `failed` 상태로 기록 |
-| 근거와 반대되는 판정 (SUPPORTED 판정인데 근거 신호가 CONTRADICTED를 지시) | 저장 차단. 오류 원인 기록 |
-| 필수 Task가 INSUFFICIENT_EVIDENCE인데 `completed` 상태로 반환 | 저장 차단. 상태를 `insufficient_evidence`로 강제 변경 후 재검토 |
+| JSON Schema 파싱 불가 | `persist_failure` 호출. `failed` 상태 기록 |
+| 존재하지 않는 claim_id / chunk_id 참조 | `persist_failure` 호출. 오류 원인을 `error_message`에 기록 |
+| 필수 Task 결과 누락 (`required: true` Task의 result가 없음) | `persist_failure` 호출. `failed` 상태 기록 |
+| 근거와 반대되는 판정 (SUPPORTED 판정인데 근거 신호가 CONTRADICTED를 지시) | `persist_failure` 호출. 오류 원인 기록 |
+| 필수 Task가 INSUFFICIENT_EVIDENCE인데 `completed` 상태로 반환 | `persist_failure` 호출. 상태를 `insufficient_evidence`로 강제 변경 후 재검토 |
 
 #### 6.10.3 quality_repair_attempt 한도
 
@@ -854,13 +867,41 @@ Quality Gate가 보완 상태를 추적하는 내부 구조이다.
 | `last_repair_type` | string | `result_repair` 또는 `targeted_evidence_repair` |
 | `limit_reached` | boolean | `quality_repair_attempt` 한도 초과 여부 |
 
-### 6.11 출력 데이터
+### 6.11 노드 책임 요약
+
+| 노드 | 책임 |
+|---|---|
+| `claim_analyzer` | README에서 검증할 Claim 목록(`AnalysisClaim[]`) 추출 |
+| `analysis_planner` | Claim을 기능 영역 기준으로 그룹화하여 `EvidenceTask[]` 생성 |
+| `evidence_scout` | ChunkIndex를 이용해 Task의 `target_paths`와 Claim에 관련된 Chunk 후보 탐색 |
+| `request_builder` | 탐색된 Chunk를 3만 자 제한에 맞게 `EvidenceTaskPart[]`로 분할 |
+| `evidence_evaluator` | 각 TaskPart를 LLM으로 평가하여 `EvidenceSignal[]`과 `ClaimVerdict[]` 초안 생성 |
+| `task_result_merge` | TaskPart 평가 결과를 하나의 `EvidenceTaskResult`로 통합 |
+| `finalize_task` | Task 상태(`RESOLVED` 또는 `INSUFFICIENT_EVIDENCE`)를 확정 |
+| `select_next_task` | 미완료 Task 중 다음 실행 Task를 선택하고 `next_task_id` 결정 |
+| `repository_synthesizer` | 모든 EvidenceTask 결과를 통합하여 기능·기술 스택·Claim 판정·부분 성공 여부 결정 |
+| `risk_and_followup` | Risk 후보(`RiskSignal[]`)와 팔로우업 가이드(`follow_up_guide`) 생성 |
+| `finalize_analysis` | 최종 분석 상태와 `AnalysisResult` JSON 구성 |
+| `result_repair` | Quality Gate Warning 수준의 형식 문제 보완 후 `finalize_analysis`로 복귀 |
+| `targeted_evidence_repair` | 선택 Task 근거 부족 시 해당 Task만 재탐색 흐름 시작 |
+| `critical_error_handler` | Critical Error 감지 시 `persist_failure`로 실패 기록 저장 |
+
+### 6.12 출력 데이터
+
+**LLM 출력 (`AnalysisResult`)** — §7.2에서 스키마 정의
+
+| 필드 그룹 | 포함 필드 | 설명 |
+|---|---|---|
+| 분석 상태 | `analysis_status` | LLM이 반환하는 최종 분석 상태 |
+| 분석 내용 | `agent_type`, `tech_stack_summary`, `analysis_claims`, `evidence_signals`, `evidence_task_results`, `risk_signals`, `follow_up_guide`, `analysis_limitations` | 분석 결과 본체 |
+
+**Backend 저장 (`RepositoryAnalysisRecord`)** — §7.3에서 스키마 정의
 
 | 저장 위치 | 주요 필드 | 설명 |
 |---|---|---|
-| `repository_analyses` | `status`, `agent_type`, `tech_stack_summary`, `follow_up_guide`, `analysis_started_at`, `analysis_completed_at`, `error_message` | 분석 실행 단위의 대표 결과 |
-| `analysis_claims` | `claim_text`, `confidence` | README에서 추출한 주요 주장 |
-| `evidence_signals` | `signal_type`, `path`, `summary`, `confidence` | Claim과 연결 가능한 정적 신호 |
+| `repository_analyses` | `status`, `analysis_started_at`, `analysis_completed_at`, `error_message` | 실행 단위의 상태·시각·오류 정보. Backend/Orchestrator가 관리 |
+| `analysis_claims` | `claim_id`, `claim_text`, `source_path`, `source_section`, `confidence`, `evidence_signal_ids` | README에서 추출한 Claim |
+| `evidence_signals` | `signal_id`, `signal_type`, `path`, `chunk_id`, `line_start`, `line_end`, `content_excerpt`, `content_hash`, `summary`, `confidence` | Claim과 연결 가능한 정적 신호 |
 | `risk_signals` | `risk_type`, `summary`, `severity` | 유지보수, 문서 부족, activity 저하 등 Risk 후보 |
 
 사용자 화면에서는 내부 필드명을 그대로 노출하지 않는다.
@@ -872,7 +913,7 @@ Quality Gate가 보완 상태를 추적하는 내부 구조이다.
 | `risk_signals` | 미확인·주의사항 | 확정 위험 판정이 아니라 추가 확인이 필요한 항목으로 표시한다. |
 | `follow_up_guide` | 다음 확인 순서 | 분석 결과를 확정 결론으로 보완하기 위해 사용자가 확인할 파일, 문서, 질문을 안내한다. |
 
-### 6.12 하지 않는 일
+### 6.13 하지 않는 일
 
 Analysis Agent는 다음을 수행하지 않는다.
 
@@ -885,7 +926,7 @@ Analysis Agent는 다음을 수행하지 않는다.
 - 커뮤니티 피드백을 자동 분석 결과에 혼합
 - Summary Service가 생성한 요약문, 프로젝트 목적, 대상 사용자 재생성
 
-### 6.13 Analysis 상태
+### 6.14 Analysis 상태
 
 상태 관리 **주체**에 따라 두 그룹으로 구분한다.
 
@@ -912,31 +953,39 @@ Analysis Agent는 다음을 수행하지 않는다.
 
 ## 7. 2차 Analysis JSON Schema 초안
 
-2차 Analysis Agent는 내부적으로 정규화되어 저장될 수 있으나, LLM 출력은 하나의 구조화 JSON으로 받은 뒤 다음 테이블에 분해 저장하는 방식을 우선 가정한다. `[추정]`
+LLM 출력 스키마(`AnalysisResult`)와 Backend 저장 스키마(`RepositoryAnalysisRecord`)를 분리한다. LLM은 분석 내용(`AnalysisResult`)만 반환하며, 실행 상태·시각·오류 정보는 Backend/Orchestrator가 `RepositoryAnalysisRecord`에 기록한다.
 
-### 7.1 필드 정의
+### 7.1 AnalysisResult 필드 정의 (LLM 출력)
 
 | 필드 | 타입 | Nullable | 설명 | 예시 |
 |---|---|---:|---|---|
-| `analysis_status` | string enum | No | 분석 상태 | `completed` |
-| `agent_type` | string enum | Yes | MVP 단일 대표 유형 후보 | `mcp_server` |
+| `analysis_status` | string enum | No | LLM이 반환하는 최종 분석 상태 | `completed` |
+| `agent_type` | string enum | Yes | MVP 단일 대표 유형 후보 | `MCP` |
 | `tech_stack_summary` | LocalizedText | Yes | 기술 스택 요약 후보 | `{ "ko": "Python 기반", "en": "Python-based" }` |
-| `analysis_claims` | array | Yes | README Claim 목록 | `[{ "claim_text": "Provides tool registration", "confidence": 0.72 }]` |
-| `evidence_signals` | array | Yes | 정적 신호 목록 | `[{ "signal_type": "directory_pattern", "path": "tools/", "summary": "tool 관련 디렉토리" }]` |
-| `risk_signals` | array | Yes | Risk 후보 목록 | `[{ "risk_type": "low_activity", "severity": "Minor" }]` |
+| `analysis_claims` | AnalysisClaim[] | Yes | README Claim 목록 | — |
+| `evidence_signals` | EvidenceSignal[] | Yes | 정적 신호 목록 | — |
+| `evidence_task_results` | EvidenceTaskResult[] | **No** | EvidenceTask별 판정 결과. ClaimVerdict 포함. 필수 필드 | — |
+| `risk_signals` | RiskSignal[] | Yes | Risk 후보 목록 | — |
 | `follow_up_guide` | LocalizedText | Yes | 팔로우업 시작 가이드 | `{ "ko": "examples부터 확인", "en": "Start with examples" }` |
-| `analysis_limitations` | object | Yes | 분석 한계 | `{ "missing_inputs": [], "notes": ["정적 신호 기준"] }` |
+| `analysis_limitations` | object | Yes | 분석 한계 | — |
+
+### 7.1-B RepositoryAnalysisRecord 필드 정의 (Backend 저장)
+
+| 필드 | 타입 | Nullable | 설명 | 예시 |
+|---|---|---:|---|---|
+| `status` | string enum | No | Backend/Orchestrator 관리 상태 전체 범위 포함 | `running` |
 | `analysis_started_at` | string(date-time) | No | 분석 시작 시각 | `2026-06-12T10:35:00Z` |
 | `analysis_completed_at` | string(date-time) | Yes | 분석 완료 시각 | `2026-06-12T10:36:00Z` |
-| `error_message` | string | Yes | 실패 메시지 | `LLM response parse failed` |
+| `error_message` | string | Yes | 실패/오류 메시지 | `LLM response parse failed` |
+| `analysis_result` | AnalysisResult | Yes | LLM 출력 본체. 성공 시 저장 | — |
 
-### 7.2 JSON Schema
+### 7.2 AnalysisResult JSON Schema (LLM 출력)
 
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://agenthub.local/schemas/repository-analysis.schema.json",
-  "title": "RepositoryAnalysis",
+  "$id": "https://agenthub.local/schemas/analysis-result.schema.json",
+  "title": "AnalysisResult",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -945,12 +994,10 @@ Analysis Agent는 다음을 수행하지 않는다.
     "tech_stack_summary",
     "analysis_claims",
     "evidence_signals",
+    "evidence_task_results",
     "risk_signals",
     "follow_up_guide",
-    "analysis_limitations",
-    "analysis_started_at",
-    "analysis_completed_at",
-    "error_message"
+    "analysis_limitations"
   ],
   "properties": {
     "analysis_status": {
@@ -1038,14 +1085,9 @@ Analysis Agent는 다음을 수행하지 않는다.
       ]
     },
     "evidence_task_results": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": { "$ref": "#/$defs/EvidenceTaskResult" }
-        },
-        { "type": "null" }
-      ],
-      "description": "Nullable: Yes. EvidenceTask별 판정 결과 목록. ClaimVerdict를 포함하여 판정 근거를 추적 가능하다."
+      "type": "array",
+      "items": { "$ref": "#/$defs/EvidenceTaskResult" },
+      "description": "Nullable: No. EvidenceTask별 판정 결과 목록. ClaimVerdict를 포함하여 판정 근거를 추적 가능하다. 필수 필드."
     },
     "risk_signals": {
       "anyOf": [
@@ -1056,18 +1098,9 @@ Analysis Agent는 다음을 수행하지 않는다.
         },
         { "type": "null" }
       ],
-      "description": "Nullable: Yes. 정적 입력에서 보이는 Risk 후보. 확정 판정이 아니다.",
-      "examples": [
-        [
-          {
-            "risk_type": "low_activity",
-            "summary": "pushed_at이 오래되어 유지보수 상태 확인이 필요하다.",
-            "severity": "Minor",
-            "evidence_signal_ids": []
-          }
-        ]
-      ]
+      "description": "Nullable: Yes. 정적 입력에서 보이는 Risk 후보. 확정 판정이 아니다."
     },
+
     "follow_up_guide": {
       "anyOf": [
         { "$ref": "#/$defs/LocalizedText" },
@@ -1097,17 +1130,6 @@ Analysis Agent는 다음을 수행하지 않는다.
       "format": "date-time",
       "description": "Nullable: No. 분석 시작 시각.",
       "examples": ["2026-06-12T10:35:00Z"]
-    },
-    "analysis_completed_at": {
-      "type": ["string", "null"],
-      "format": "date-time",
-      "description": "Nullable: Yes. 분석 완료 시각. queued/running/failed 상태에서는 null 가능.",
-      "examples": ["2026-06-12T10:36:00Z"]
-    },
-    "error_message": {
-      "type": ["string", "null"],
-      "description": "Nullable: Yes. failed 또는 insufficient_evidence 상태의 원인 메시지.",
-      "examples": [null, "No README or file tree available"]
     }
   },
   "$defs": {
@@ -1123,17 +1145,28 @@ Analysis Agent는 다음을 수행하지 않는다.
     "AnalysisClaim": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["claim_text", "source", "confidence", "evidence_signal_ids"],
+      "required": ["claim_id", "claim_text", "confidence", "evidence_signal_ids"],
+      "description": "claim_analyzer가 출력하는 Claim 타입. claim_id는 ClaimVerdict.claim_id와 연결된다.",
       "properties": {
+        "claim_id": {
+          "type": "string",
+          "description": "Claim 고유 ID. ClaimVerdict.claim_id와 1:1 매핑.",
+          "examples": ["claim-001"]
+        },
         "claim_text": {
           "type": "string",
-          "description": "README 또는 문서에서 추출한 Claim.",
+          "description": "README 또는 문서에서 추출한 Claim 본문.",
           "examples": ["Provides a tool-use framework for agents."]
         },
-        "source": {
-          "type": "string",
-          "description": "Claim의 출처. MVP에서는 README 중심.",
-          "examples": ["README"]
+        "source_path": {
+          "type": ["string", "null"],
+          "description": "Claim 출처 파일 경로. 대부분 README.md.",
+          "examples": ["README.md"]
+        },
+        "source_section": {
+          "type": ["string", "null"],
+          "description": "Claim이 포함된 문단·섹션 제목.",
+          "examples": ["## Features"]
         },
         "confidence": {
           "type": "number",
@@ -1145,7 +1178,7 @@ Analysis Agent는 다음을 수행하지 않는다.
         "evidence_signal_ids": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "연결되는 evidence_signals의 signal_id 목록. DB 저장 시 FK 구조로 변환 가능. [추정]",
+          "description": "연결되는 EvidenceSignal의 signal_id 목록. DB 저장 시 FK 구조로 변환 가능. [추정]",
           "examples": [["ev-001", "ev-002"]]
         }
       }
@@ -1153,7 +1186,7 @@ Analysis Agent는 다음을 수행하지 않는다.
     "EvidenceSignal": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["signal_id", "signal_type", "path", "summary", "confidence"],
+      "required": ["signal_id", "signal_type", "summary", "confidence"],
       "properties": {
         "signal_id": {
           "type": "string",
@@ -1183,27 +1216,27 @@ Analysis Agent는 다음을 수행하지 않는다.
         },
         "chunk_id": {
           "type": ["string", "null"],
-          "description": "근거가 포함된 ContentChunk ID. 파일 경로 기반 신호는 null 가능.",
+          "description": "근거가 포함된 ContentChunk ID. signal_type=file_content이면 조건부 필수.",
           "examples": ["chunk-007"]
         },
         "line_start": {
           "type": ["integer", "null"],
-          "description": "근거 시작 라인 번호 (1-indexed). 라인 단위 추적이 가능한 경우 사용.",
+          "description": "근거 시작 라인 번호 (1-indexed). signal_type=file_content이면 조건부 필수.",
           "examples": [12]
         },
         "line_end": {
           "type": ["integer", "null"],
-          "description": "근거 종료 라인 번호 (1-indexed, inclusive).",
+          "description": "근거 종료 라인 번호 (1-indexed, inclusive). signal_type=file_content이면 조건부 필수.",
           "examples": [28]
         },
         "content_excerpt": {
           "type": ["string", "null"],
-          "description": "Human 또는 LLM Judge가 원문 근거를 재확인할 수 있도록 포함하는 원문 발췌. 최대 500자 권장.",
+          "description": "Human 또는 LLM Judge가 원문 근거를 재확인할 수 있도록 포함하는 원문 발췌. 최대 500자 권장. signal_type=file_content이면 조건부 필수.",
           "examples": ["def register_tool(name, handler):\n    ..."]
         },
         "content_hash": {
           "type": ["string", "null"],
-          "description": "원문 발췌의 SHA-256 해시. 원본과 발췌 일치 여부 검증에 사용.",
+          "description": "원문 발췌의 SHA-256 해시. signal_type=file_content이면 조건부 필수.",
           "examples": ["sha256:a1b2c3d4e5f6..."]
         },
         "summary": {
@@ -1218,7 +1251,9 @@ Analysis Agent는 다음을 수행하지 않는다.
           "description": "정적 신호와 Claim의 관련성 신뢰도. 사용자에게 절대적 확률처럼 표시하지 않는다.",
           "examples": [0.82]
         }
-      }
+      },
+      "if": { "properties": { "signal_type": { "const": "file_content" } }, "required": ["signal_type"] },
+      "then": { "required": ["chunk_id", "line_start", "line_end", "content_excerpt", "content_hash"] }
     },
     "ClaimVerdict": {
       "type": "object",
@@ -1369,6 +1404,57 @@ Analysis Agent는 다음을 수행하지 않는다.
 }
 ```
 
+### 7.3 RepositoryAnalysisRecord JSON Schema (Backend 저장)
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agenthub.local/schemas/repository-analysis-record.schema.json",
+  "title": "RepositoryAnalysisRecord",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "analysis_started_at"],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "not_requested",
+        "queued",
+        "running",
+        "completed",
+        "completed_with_limitations",
+        "insufficient_evidence",
+        "uncertain_classification",
+        "failed",
+        "reanalysis_needed"
+      ],
+      "description": "Nullable: No. Backend/Orchestrator가 관리하는 전체 상태 범위. LLM 반환 상태(completed 등)는 persist_analysis 시 이 필드에 기록된다."
+    },
+    "analysis_started_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Nullable: No. 분석 시작 시각."
+    },
+    "analysis_completed_at": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "Nullable: Yes. 분석 완료 시각. queued/running/failed 상태에서는 null."
+    },
+    "error_message": {
+      "type": ["string", "null"],
+      "description": "Nullable: Yes. failed 상태 또는 Critical Error 발생 시 오류 원인 메시지."
+    },
+    "analysis_result": {
+      "anyOf": [
+        { "$ref": "https://agenthub.local/schemas/analysis-result.schema.json" },
+        { "type": "null" }
+      ],
+      "description": "Nullable: Yes. LLM이 반환한 AnalysisResult 본체. persist_failure 경로에서는 null."
+    }
+  }
+}
+```
+
 ---
 
 ## 8. 2차 Analysis Prompt 초안
@@ -1381,7 +1467,7 @@ Analysis Agent의 Prompt는 노드별로 분리한다. 각 노드 Prompt는 해�
 
 **입력**: `readme_text`, `repository_metadata_json`, `summary_result_json`(참고용)
 
-**출력**: Claim 배열 (`claim_id`, `claim_text`, `source_section`)
+**출력**: AnalysisClaim 배열 (`claim_id`, `claim_text`, `source_path`, `source_section`, `confidence`, `evidence_signal_ids`)
 
 ```text
 System:
@@ -1389,7 +1475,7 @@ You are AgentHub claim_analyzer.
 Extract verifiable claims from the provided README text.
 Do not copy claims from the Summary result; use it only as context.
 Do not regenerate one_line_summary, readme_summary, project_purpose, or target_users.
-For each claim, record claim_id, claim_text, and source_section.
+For each claim, record claim_id, claim_text, source_path (e.g. "README.md"), source_section, confidence (0-1), and evidence_signal_ids (empty array at this stage).
 Return JSON only.
 
 User:
@@ -1399,7 +1485,8 @@ README text:
 Summary result (context only):
 {{repository_summary_json}}
 
-Extract README claims as a JSON array of { claim_id, claim_text, source_section }.
+Extract README claims as a JSON array matching the AnalysisClaim schema:
+{ claim_id, claim_text, source_path, source_section, confidence, evidence_signal_ids }.
 ```
 
 ### 8.2 analysis_planner Prompt
@@ -1467,7 +1554,7 @@ Generate a TaskPart evaluation result JSON.
 
 **입력**: `evidence_task_results_json`, `analysis_claims_json`, `repository_metadata_json`, `summary_result_json`(참고용)
 
-**출력**: RepositoryAnalysis JSON (`analysis_status`, `agent_type`, `tech_stack_summary`, `evidence_task_results`, `evidence_signals`, `risk_signals`, `follow_up_guide`, `analysis_limitations`)
+**출력**: AnalysisResult JSON (`analysis_status`, `agent_type`, `tech_stack_summary`, `analysis_claims`, `evidence_signals`, `evidence_task_results`(필수), `risk_signals`, `follow_up_guide`, `analysis_limitations`)
 
 ```text
 System:
