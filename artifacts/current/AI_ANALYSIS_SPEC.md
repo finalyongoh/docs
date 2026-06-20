@@ -1126,12 +1126,6 @@ LLM 출력 스키마(`AnalysisResult`)와 Backend 저장 스키마(`RepositoryAn
           "notes": ["정적 파일명과 설정 파일 신호를 기준으로 한 후보 분석이다."]
         }
       ]
-    },
-    "analysis_started_at": {
-      "type": "string",
-      "format": "date-time",
-      "description": "Nullable: No. 분석 시작 시각.",
-      "examples": ["2026-06-12T10:35:00Z"]
     }
   },
   "$defs": {
@@ -1467,25 +1461,202 @@ LLM 출력 스키마(`AnalysisResult`)와 Backend 저장 스키마(`RepositoryAn
     {
       "if": {
         "properties": {
-          "status": { "enum": ["completed", "completed_with_limitations"] }
+          "status": {
+            "enum": [
+              "completed",
+              "completed_with_limitations",
+              "insufficient_evidence",
+              "uncertain_classification"
+            ]
+          }
         }
       },
       "then": {
-        "required": ["analysis_completed_at", "analysis_result"]
+        "required": ["analysis_completed_at", "analysis_result"],
+        "properties": {
+          "analysis_completed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "analysis_result": {
+            "type": "object"
+          }
+        }
       }
     },
     {
       "if": {
-        "properties": { "status": { "const": "failed" } }
+        "properties": {
+          "status": { "const": "failed" }
+        }
       },
       "then": {
         "required": ["error_message"],
         "properties": {
-          "analysis_result": { "type": "null" }
+          "error_message": {
+            "type": "string"
+          },
+          "analysis_result": {
+            "type": "null"
+          }
         }
       }
     }
   ]
+}
+```
+
+### 7.4 중간 출력 타입 계약 정의
+
+각 분석 노드 간에 주고받는 중간 메시지의 데이터 구조 규격을 정의한다.
+
+#### 7.4.1 TaskPartEvaluationResult (evidence_evaluator 출력)
+
+`evidence_evaluator`가 개별 TaskPart(Chunk 묶음)를 분석한 뒤 반환하는 중간 규격이다.
+
+| 필드 | 타입 | Nullable | 설명 | 예시 |
+|---|---|---:|---|---|
+| `task_id` | string | No | 대상 EvidenceTask ID | `"task-001"` |
+| `part_id` | string | No | Task 내에서 해당 파트(Chunk 묶음)의 순번 ID | `"part-001"` |
+| `evidence_signals` | EvidenceSignal[] | No | 해당 파트 본문 분석 중 수집된 증거 신호들 | — |
+| `partial_claim_verdicts` | ClaimVerdict[] | No | 해당 파트의 증거를 근거로 한 Claim 판정 초안 | — |
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agenthub.local/schemas/task-part-evaluation-result.schema.json",
+  "title": "TaskPartEvaluationResult",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "part_id",
+    "evidence_signals",
+    "partial_claim_verdicts"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "description": "대상 EvidenceTask ID."
+    },
+    "part_id": {
+      "type": "string",
+      "description": "TaskPart ID."
+    },
+    "evidence_signals": {
+      "type": "array",
+      "items": {
+        "$ref": "https://agenthub.local/schemas/analysis-result.schema.json#/$defs/EvidenceSignal"
+      },
+      "description": "이 파트에서 발견된 EvidenceSignal 목록."
+    },
+    "partial_claim_verdicts": {
+      "type": "array",
+      "items": {
+        "$ref": "https://agenthub.local/schemas/analysis-result.schema.json#/$defs/ClaimVerdict"
+      },
+      "description": "이 파트에 대한 ClaimVerdict 목록."
+    }
+  }
+}
+```
+
+#### 7.4.2 AnalysisSynthesis (repository_synthesizer 출력)
+
+`repository_synthesizer`가 전체 EvidenceTask 결과를 통합하고 최종 상태 및 유형 분류 등을 수집한 중간 결과물이다.
+
+| 필드 | 타입 | Nullable | 설명 | 예시 |
+|---|---|---:|---|---|
+| `analysis_status` | string enum | No | 최종 완료 계열 상태 결정 | `"completed"` |
+| `agent_type` | string enum | Yes | 대표 유형 후보 | `"MCP"` |
+| `tech_stack_summary` | LocalizedText | Yes | 기술 스택 다국어 요약 | `{"ko": "Python 기반", "en": "Python-based"}` |
+| `evidence_task_results` | EvidenceTaskResult[] | No | Task별 최종 병합 판정 목록 | — |
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agenthub.local/schemas/analysis-synthesis.schema.json",
+  "title": "AnalysisSynthesis",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "analysis_status",
+    "agent_type",
+    "tech_stack_summary",
+    "evidence_task_results"
+  ],
+  "properties": {
+    "analysis_status": {
+      "type": "string",
+      "enum": [
+        "completed",
+        "completed_with_limitations",
+        "insufficient_evidence",
+        "uncertain_classification"
+      ]
+    },
+    "agent_type": {
+      "type": ["string", "null"],
+      "enum": [
+        "MCP",
+        "Skill",
+        "AgenticWorkflow",
+        "ToolUse",
+        "AgentFramework",
+        "Extension",
+        "Unknown"
+      ]
+    },
+    "tech_stack_summary": {
+      "anyOf": [
+        { "$ref": "https://agenthub.local/schemas/analysis-result.schema.json#/$defs/LocalizedText" },
+        { "type": "null" }
+      ]
+    },
+    "evidence_task_results": {
+      "type": "array",
+      "items": {
+        "$ref": "https://agenthub.local/schemas/analysis-result.schema.json#/$defs/EvidenceTaskResult"
+      }
+    }
+  }
+}
+```
+
+#### 7.4.3 RiskAndFollowup (risk_and_followup 출력)
+
+`risk_and_followup` 노드가 레포지토리의 위험 요인과 팔로우업 가이드를 도출한 중간 규격이다.
+
+| 필드 | 타입 | Nullable | 설명 | 예시 |
+|---|---|---:|---|---|
+| `risk_signals` | RiskSignal[] | No | Risk 요인 목록 | — |
+| `follow_up_guide` | LocalizedText | Yes | 팔로우업 가이드 다국어 정보 | — |
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agenthub.local/schemas/risk-and-followup.schema.json",
+  "title": "RiskAndFollowup",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "risk_signals",
+    "follow_up_guide"
+  ],
+  "properties": {
+    "risk_signals": {
+      "type": "array",
+      "items": {
+        "$ref": "https://agenthub.local/schemas/analysis-result.schema.json#/$defs/RiskSignal"
+      }
+    },
+    "follow_up_guide": {
+      "anyOf": [
+        { "$ref": "https://agenthub.local/schemas/analysis-result.schema.json#/$defs/LocalizedText" },
+        { "type": "null" }
+      ]
+    }
+  }
 }
 ```
 
@@ -1586,7 +1757,7 @@ Generate a TaskPart evaluation result JSON.
 
 **역할**: 모든 EvidenceTask 결과를 통합하여 최종 분석 결과를 생성한다.
 
-**입력**: `evidence_task_results_json`, `analysis_claims_json`, `repository_metadata_json`, `summary_result_json`(참고용)
+**입력**: `evidence_task_results_json`, `repository_metadata_json`, `repository_summary_json` (참고용)
 
 **출력**: `AnalysisSynthesis` JSON (`analysis_status`, `agent_type`, `tech_stack_summary`, `evidence_task_results`)
 
