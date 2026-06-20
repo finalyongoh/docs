@@ -27,6 +27,12 @@
 7. **상태 관리 주체**: Backend/Orchestrator 관리 상태와 LLM 최종 분석 상태 구분
 8. **평가 기준 초안**: JSON Schema 적합성, 입력 근거 일치, 책임 분리 등
 
+---
+
+## 2. 전체 AI 분석 구조
+
+### 2.1 전체 실행 흐름
+
 Analysis Agent는 사용자가 레포지토리 상세 화면에서 분석을 요청할 때 실행한다. Spring Backend는 분석 요청을 접수하고 `repository_analyses`에 실행 상태를 생성한 뒤, AgentTrace 분석 API를 비동기로 호출한다.
 
 분석 흐름은 다음 단계로 구성된다.
@@ -122,11 +128,7 @@ flowchart TD
     API --> UI[API/UI 상태 표시]
 ```
 
----
-
-## 2. 전체 AI 분석 구조
-
-### 2.1 책임 경계
+### 2.2 책임 경계
 
 | 구분 | 1차 Summary Service | 2차 Analysis Agent |
 |---|---|---|
@@ -1253,7 +1255,16 @@ LLM 출력 스키마(`AnalysisResult`)와 Backend 저장 스키마(`RepositoryAn
         }
       },
       "if": { "properties": { "signal_type": { "const": "file_content" } }, "required": ["signal_type"] },
-      "then": { "required": ["chunk_id", "line_start", "line_end", "content_excerpt", "content_hash"] }
+      "then": { 
+        "required": ["chunk_id", "line_start", "line_end", "content_excerpt", "content_hash"],
+        "properties": {
+          "chunk_id": { "type": "string" },
+          "line_start": { "type": "integer" },
+          "line_end": { "type": "integer" },
+          "content_excerpt": { "type": "string" },
+          "content_hash": { "type": "string" }
+        }
+      }
     },
     "ClaimVerdict": {
       "type": "object",
@@ -1451,7 +1462,30 @@ LLM 출력 스키마(`AnalysisResult`)와 Backend 저장 스키마(`RepositoryAn
       ],
       "description": "Nullable: Yes. LLM이 반환한 AnalysisResult 본체. persist_failure 경로에서는 null."
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": { "enum": ["completed", "completed_with_limitations"] }
+        }
+      },
+      "then": {
+        "required": ["analysis_completed_at", "analysis_result"]
+      }
+    },
+    {
+      "if": {
+        "properties": { "status": { "const": "failed" } }
+      },
+      "then": {
+        "required": ["error_message"],
+        "properties": {
+          "analysis_result": { "type": "null" }
+        }
+      }
+    }
+  ]
 }
 ```
 
@@ -1554,27 +1588,23 @@ Generate a TaskPart evaluation result JSON.
 
 **입력**: `evidence_task_results_json`, `analysis_claims_json`, `repository_metadata_json`, `summary_result_json`(참고용)
 
-**출력**: AnalysisResult JSON (`analysis_status`, `agent_type`, `tech_stack_summary`, `analysis_claims`, `evidence_signals`, `evidence_task_results`(필수), `risk_signals`, `follow_up_guide`, `analysis_limitations`)
+**출력**: `AnalysisSynthesis` JSON (`analysis_status`, `agent_type`, `tech_stack_summary`, `evidence_task_results`)
 
 ```text
 System:
 You are AgentHub repository_synthesizer.
-Integrate all EvidenceTask results into a single RepositoryAnalysis JSON.
+Integrate all EvidenceTask results into a single AnalysisSynthesis JSON.
 Determine analysis_status based on required task outcomes:
   - completed: all required tasks RESOLVED
   - completed_with_limitations: required tasks resolved but some optional tasks or claims lack evidence
   - insufficient_evidence: one or more required tasks are INSUFFICIENT_EVIDENCE
   - uncertain_classification: agent type cannot be confidently determined
 Do not use not_requested, queued, running, failed, or reanalysis_needed; those are managed by Backend/Orchestrator.
-Include evidence_task_results with ClaimVerdict entries.
 Return JSON only.
 
 User:
 Evidence task results:
 {{evidence_task_results_json}}
-
-All claims:
-{{analysis_claims_json}}
 
 Repository metadata:
 {{repository_metadata_json}}
@@ -1582,21 +1612,80 @@ Repository metadata:
 Summary result (context only):
 {{repository_summary_json}}
 
-Generate a RepositoryAnalysis JSON object.
+Generate an AnalysisSynthesis JSON object.
 ```
 
-### 8.5 result_repair Prompt
+### 8.5 risk_and_followup Prompt
+
+**역할**: 통합된 결과를 바탕으로 Risk 후보와 팔로우업 시작 가이드를 생성한다.
+
+**입력**: `analysis_synthesis_json`, `repository_metadata_json`, `summary_result_json`(참고용)
+
+**출력**: `RiskAndFollowup` JSON (`risk_signals`, `follow_up_guide`)
+
+```text
+System:
+You are AgentHub risk_and_followup.
+Based on the synthesis results and metadata, identify potential risks and create a follow-up guide.
+Risk severity should be Critical, Major, Minor, or Suggestion.
+Follow-up guide should help users know what to look at next in the repository.
+Return JSON only.
+
+User:
+Analysis synthesis:
+{{analysis_synthesis_json}}
+
+Repository metadata:
+{{repository_metadata_json}}
+
+Generate a RiskAndFollowup JSON object containing { risk_signals, follow_up_guide }.
+```
+
+### 8.6 finalize_analysis Prompt
+
+**역할**: 최종적으로 `AnalysisResult` JSON 스키마에 맞춰 모든 정보를 통합하여 반환한다.
+
+**입력**: `analysis_synthesis_json`, `risk_and_followup_json`, `analysis_claims_json`, `evidence_signals_json`, `analysis_limitations_json`
+
+**출력**: `AnalysisResult` JSON
+
+```text
+System:
+You are AgentHub finalize_analysis.
+Merge all intermediate results into the final AnalysisResult JSON schema.
+Return JSON only matching the schema exactly.
+
+User:
+Analysis synthesis:
+{{analysis_synthesis_json}}
+
+Risk and follow-up:
+{{risk_and_followup_json}}
+
+Claims:
+{{analysis_claims_json}}
+
+Evidence signals:
+{{evidence_signals_json}}
+
+Limitations:
+{{analysis_limitations_json}}
+
+Generate the final AnalysisResult JSON object.
+```
+
+### 8.7 result_repair Prompt
 
 **역할**: Quality Gate에서 Warning 수준으로 감지된 형식 문제를 보완한다.
 
 **입력**: `malformed_output_json`, `schema_errors_json`
 
-**출력**: 보완된 RepositoryAnalysis JSON
+**출력**: 보완된 `AnalysisResult` JSON
 
 ```text
 System:
 You are AgentHub result_repair.
-Fix the provided JSON output to conform to the RepositoryAnalysis schema.
+Fix the provided JSON output to conform to the AnalysisResult schema.
 Do not change analysis content or verdicts; only fix structural and format issues.
 Return JSON only.
 
@@ -1607,7 +1696,7 @@ Schema errors detected:
 Malformed output:
 {{malformed_output_json}}
 
-Return a corrected RepositoryAnalysis JSON object.
+Return a corrected AnalysisResult JSON object.
 ```
 
 ---
