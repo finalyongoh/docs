@@ -80,19 +80,26 @@ flowchart TD
     task_result_merge --> |한도 초과 또는 탐색 불가| finalize_task
 
     finalize_task --> all_tasks_done{모든 EvidenceTask 완료?}
-    all_tasks_done -- 아니오 --> evidence_scout
+    all_tasks_done -- 아니오 --> select_next_task[다음 Task 선택]
+    select_next_task --> evidence_scout
     all_tasks_done -- 예 --> repository_synthesizer[결과 통합 및 부분 성공 결정]
 
     repository_synthesizer --> risk_and_followup[Risk 후보 및 팔로우업 경로 생성]
     risk_and_followup --> finalize_analysis[최종 결과 구성]
 
     finalize_analysis --> quality_gate[Quality Gate]
-    quality_gate --> |출력 형식 문제| result_repair[형식 보완]
-    quality_gate --> |특정 Task 근거 누락| targeted_evidence_repair[해당 Task만 재탐색]
+    quality_gate --> |출력 형식 문제 Warning| result_repair[형식 보완]
+    quality_gate --> |특정 Task 근거 누락 Warning| targeted_evidence_repair[해당 Task만 재탐색]
+    quality_gate --> |Critical Error 감지| critical_error_handler[Critical 오류 처리]
     quality_gate --> |보완 한도 초과 또는 품질 충족| persist_analysis
 
     result_repair --> finalize_analysis
-    targeted_evidence_repair --> finalize_analysis
+    targeted_evidence_repair --> evidence_scout
+    evidence_scout --> request_builder
+    request_builder --> evidence_evaluator
+    evidence_evaluator --> task_result_merge
+    task_result_merge --> finalize_task
+    critical_error_handler --> persist_analysis
     fail_analysis --> persist_analysis
 
     persist_analysis[결과 및 상태 저장] --> AnalysesDB[(repository_analyses)]
@@ -106,6 +113,8 @@ flowchart TD
     EvidenceDB --> API
     RiskDB --> API
     API --> UI[API/UI 상태 표시]
+```
+
 ### 2.1 책임 경계
 
 | 구분 | 1차 Summary Service | 2차 Analysis Agent |
@@ -668,6 +677,13 @@ claim_analyzer 책임
 | `status` | string | `PENDING`, `RESOLVED`, `INSUFFICIENT_EVIDENCE` 중 하나 |
 | `result` | EvidenceTaskResult | Task 완료 후 채워지는 결과 |
 
+**EvidenceTask 순회 상태 필드** (`AnalysisPlan` 실행 중 Orchestrator가 관리)
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `current_task_id` | string \| null | 현재 실행 중인 EvidenceTask ID. 실행 전·완료 후에는 null |
+| `next_task_id` | string \| null | 다음 실행 예정 EvidenceTask ID. `select_next_task`가 결정. 마지막 Task 완료 시 null |
+
 **EvidenceTask 구성 예시**
 
 ```text
@@ -730,7 +746,29 @@ target_paths: ["src/", "server.py", "mcp/"]
 | `chunks` | string[] | 포함된 Chunk ID 목록 |
 | `char_count` | integer | 최종 LLM 입력 길이 (3만 자 이하 보장) |
 
-#### 6.8.3 EvidenceTaskResult
+#### 6.8.3 ClaimVerdict
+
+Claim별 판정 결과 타입이다. `EvidenceTaskResult.claim_verdicts` 배열의 원소 타입.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `claim_id` | string | 판정 대상 Claim ID |
+| `verdict` | string enum | 판정 결과. 아래 enum 참조 |
+| `reason` | string | 판정 근거 설명 |
+| `evidence_signal_ids` | string[] | 이 판정을 뒷받침하는 EvidenceSignal ID 목록 |
+| `limitations` | string[] | 이 Claim에 대한 분석 한계 메시지 |
+
+**verdict enum**
+
+| 값 | 의미 |
+|---|---|
+| `SUPPORTED` | 정적 근거가 Claim을 뒷받침함 |
+| `PARTIALLY_SUPPORTED` | 일부 근거만 확인됨 |
+| `CONTRADICTED` | 정적 근거가 Claim과 상충함 |
+| `NOT_FOUND` | 관련 근거를 탐색했지만 찾지 못함 |
+| `INSUFFICIENT_EVIDENCE` | 탐색 자체가 제한되어 판정 불가 |
+
+#### 6.8.4 EvidenceTaskResult
 
 Task 평가가 완료된 후 채워지는 결과 구조이다. 여러 TaskPart 평가 결과를 통합한 최종 Task 결과를 담는다.
 
@@ -738,8 +776,8 @@ Task 평가가 완료된 후 채워지는 결과 구조이다. 여러 TaskPart �
 |---|---|---|
 | `task_id` | string | 대상 EvidenceTask ID |
 | `status` | string | `RESOLVED` 또는 `INSUFFICIENT_EVIDENCE` |
-| `claim_verdicts` | object[] | Claim별 판정 결과 |
-| `evidence_signal_ids` | string[] | 확인된 근거 신호 ID |
+| `claim_verdicts` | ClaimVerdict[] | Claim별 판정 결과. 위 ClaimVerdict 타입 참조 |
+| `evidence_signal_ids` | string[] | 이 Task에서 확인된 근거 신호 ID 전체 목록 |
 | `search_limit_reached` | boolean | `task_search_attempt` 한도 초과 여부 |
 | `limitations` | string[] | 이 Task의 분석 한계 메시지 |
 
@@ -775,13 +813,27 @@ Quality Gate는 다음을 확인한다.
 - 필수 Task의 근거가 누락된 Claim이 있는지
 - Claim–Evidence 연결 오류가 있는지
 
-#### 6.10.2 보완 경로
+#### 6.10.2 보완 경로 및 오류 등급
+
+Quality Gate는 문제를 **Warning**과 **Critical Error**로 구분한다.
+
+**Warning** — limitations에 기록 후 저장 허용
 
 | 문제 유형 | 보완 방식 |
 |---|---|
-| 출력 형식 문제 | `result_repair`: 형식만 보완하고 `finalize_analysis`로 복귀 |
-| 특정 Task 근거 누락 | `targeted_evidence_repair`: 해당 Task만 재탐색하고 `finalize_analysis`로 복귀 |
-| 보완 한도 초과 또는 품질 충족 | 한계를 `analysis_limitations`에 포함하고 `persist_analysis`로 진행 |
+| 출력 형식 문제 (파싱 가능한 수준) | `result_repair`: 형식만 보완하고 `finalize_analysis`로 복귀 |
+| 특정 Task 근거 누락 (선택 Task) | `targeted_evidence_repair` → `evidence_scout` → `request_builder` → `evidence_evaluator` → `task_result_merge` → `finalize_task` 순으로 재탐색 수행 |
+| 보완 한도 초과 | 한계를 `analysis_limitations`에 포함하고 `persist_analysis`로 진행 |
+
+**Critical Error** — 보완 한도 초과 시 정상 결과로 저장하지 않음
+
+| Critical Error | 처리 방식 |
+|---|---|
+| JSON Schema 파싱 불가 | 저장 차단. `failed` 상태로 기록 |
+| 존재하지 않는 claim_id / chunk_id 참조 | 저장 차단. 오류 원인을 `error_message`에 기록 |
+| 필수 Task 결과 누락 (`required: true` Task의 result가 없음) | 저장 차단. `failed` 상태로 기록 |
+| 근거와 반대되는 판정 (SUPPORTED 판정인데 근거 신호가 CONTRADICTED를 지시) | 저장 차단. 오류 원인 기록 |
+| 필수 Task가 INSUFFICIENT_EVIDENCE인데 `completed` 상태로 반환 | 저장 차단. 상태를 `insufficient_evidence`로 강제 변경 후 재검토 |
 
 #### 6.10.3 quality_repair_attempt 한도
 
@@ -835,17 +887,26 @@ Analysis Agent는 다음을 수행하지 않는다.
 
 ### 6.13 Analysis 상태
 
+상태 관리 **주체**에 따라 두 그룹으로 구분한다.
+
+**Backend / Orchestrator 관리 상태** — LLM이 직접 반환하지 않음
+
 | 상태 | 의미 | UI 표시 방향 |
 |---|---|---|
 | `not_requested` | 분석 요청 전 | 상세 분석 대기 |
 | `queued` | 큐에 등록됨 | 비동기 분석 대기 중 |
 | `running` | 분석 실행 중 | 분석 진행 중 |
+| `failed` | 입력 획득·실행·파싱 등 시스템 실패 | 분석 실패 및 재분석 안내 |
+| `reanalysis_needed` | snapshot 변경 등으로 기존 결과가 오래됨 | 새 업데이트 이후 미분석 경고 |
+
+**LLM 최종 분석 상태** — LLM이 분석 결과로 직접 반환할 수 있는 값
+
+| 상태 | 의미 | UI 표시 방향 |
+|---|---|---|
 | `completed` | `required` EvidenceTask가 모두 `RESOLVED`로 판정됨 | 정적 신호 기반 분석 결과 표시 |
 | `completed_with_limitations` | 필수 Task 판정됐으나 일부 선택 Task 또는 부가 Claim 근거 부족 | 분석 결과 표시, 한계 섹션 함께 표시 |
 | `insufficient_evidence` | 핵심 Claim 또는 필수 Task를 판정할 수 없음 | 근거 신호가 부족함을 경고 |
 | `uncertain_classification` | 대표 유형 분류가 불확실 | 분류 불확실 상태 표시 |
-| `failed` | 실행 또는 파싱 실패 | 분석 실패 및 재분석 안내 |
-| `reanalysis_needed` | snapshot 변경 등으로 기존 결과가 오래됨 | 새 업데이트 이후 미분석 경고 |
 
 ---
 
@@ -895,17 +956,12 @@ Analysis Agent는 다음을 수행하지 않는다.
     "analysis_status": {
       "type": "string",
       "enum": [
-        "not_requested",
-        "queued",
-        "running",
         "completed",
         "completed_with_limitations",
         "insufficient_evidence",
-        "uncertain_classification",
-        "failed",
-        "reanalysis_needed"
+        "uncertain_classification"
       ],
-      "description": "Nullable: No. 2차 분석 상태. completed_with_limitations는 required Task가 모두 판정됐지만 일부 선택 Task 또는 부가 Claim의 근거가 부족한 부분 성공 상태이다.",
+      "description": "Nullable: No. LLM이 직접 반환하는 최종 분석 상태. not_requested/queued/running/failed/reanalysis_needed는 Backend/Orchestrator가 관리하며 LLM 출력에 포함하지 않는다. completed_with_limitations는 required Task가 모두 판정됐지만 일부 선택 Task 또는 부가 Claim의 근거가 부족한 부분 성공 상태이다.",
       "examples": ["completed"]
     },
     "agent_type": {
@@ -963,18 +1019,33 @@ Analysis Agent는 다음을 수행하지 않는다.
         },
         { "type": "null" }
       ],
-      "description": "Nullable: Yes. Claim과 대조 가능한 정적 파일/디렉토리/설정 신호.",
+      "description": "Nullable: Yes. Claim과 대조 가능한 정적 파일/디렉토리/설정 신호. chunk_id·위치·원문 발췌를 포함하여 Human 또는 LLM Judge가 원문 근거를 재확인할 수 있다.",
       "examples": [
         [
           {
             "signal_id": "ev-001",
-            "signal_type": "file_path",
+            "signal_type": "file_content",
             "path": "examples/basic_agent.py",
-            "summary": "Example file name suggests a basic agent usage example.",
-            "confidence": 0.68
+            "chunk_id": "chunk-007",
+            "line_start": 12,
+            "line_end": 28,
+            "content_excerpt": "def register_tool(name, handler):\n    ...",
+            "content_hash": "sha256:a1b2c3d4",
+            "summary": "Tool registration function found in basic_agent.py.",
+            "confidence": 0.82
           }
         ]
       ]
+    },
+    "evidence_task_results": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/EvidenceTaskResult" }
+        },
+        { "type": "null" }
+      ],
+      "description": "Nullable: Yes. EvidenceTask별 판정 결과 목록. ClaimVerdict를 포함하여 판정 근거를 추적 가능하다."
     },
     "risk_signals": {
       "anyOf": [
@@ -1093,6 +1164,7 @@ Analysis Agent는 다음을 수행하지 않는다.
           "type": "string",
           "enum": [
             "file_path",
+            "file_content",
             "directory_pattern",
             "config_file",
             "dependency",
@@ -1101,25 +1173,131 @@ Analysis Agent는 다음을 수행하지 않는다.
             "keyword",
             "other"
           ],
-          "description": "정적 신호 유형. 세부 enum은 [확인 필요].",
-          "examples": ["directory_pattern"]
+          "description": "정적 신호 유형. file_content는 chunk 기반 본문 근거. 세부 enum은 [확인 필요].",
+          "examples": ["file_content"]
         },
         "path": {
           "type": ["string", "null"],
           "description": "관련 파일 또는 디렉토리 경로. metadata/topic 기반 신호는 null 가능.",
-          "examples": ["tools/"]
+          "examples": ["src/tools.py"]
+        },
+        "chunk_id": {
+          "type": ["string", "null"],
+          "description": "근거가 포함된 ContentChunk ID. 파일 경로 기반 신호는 null 가능.",
+          "examples": ["chunk-007"]
+        },
+        "line_start": {
+          "type": ["integer", "null"],
+          "description": "근거 시작 라인 번호 (1-indexed). 라인 단위 추적이 가능한 경우 사용.",
+          "examples": [12]
+        },
+        "line_end": {
+          "type": ["integer", "null"],
+          "description": "근거 종료 라인 번호 (1-indexed, inclusive).",
+          "examples": [28]
+        },
+        "content_excerpt": {
+          "type": ["string", "null"],
+          "description": "Human 또는 LLM Judge가 원문 근거를 재확인할 수 있도록 포함하는 원문 발췌. 최대 500자 권장.",
+          "examples": ["def register_tool(name, handler):\n    ..."]
+        },
+        "content_hash": {
+          "type": ["string", "null"],
+          "description": "원문 발췌의 SHA-256 해시. 원본과 발췌 일치 여부 검증에 사용.",
+          "examples": ["sha256:a1b2c3d4e5f6..."]
         },
         "summary": {
           "type": "string",
           "description": "신호 요약. 실제 동작 단정이 아니라 확인 가능한 정적 패턴 중심으로 작성.",
-          "examples": ["tools/ directory suggests tool-related implementation may exist."]
+          "examples": ["Tool registration function found in src/tools.py."]
         },
         "confidence": {
           "type": "number",
           "minimum": 0,
           "maximum": 1,
           "description": "정적 신호와 Claim의 관련성 신뢰도. 사용자에게 절대적 확률처럼 표시하지 않는다.",
-          "examples": [0.68]
+          "examples": [0.82]
+        }
+      }
+    },
+    "ClaimVerdict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["claim_id", "verdict", "reason", "evidence_signal_ids", "limitations"],
+      "properties": {
+        "claim_id": {
+          "type": "string",
+          "description": "판정 대상 Claim ID.",
+          "examples": ["claim-001"]
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "SUPPORTED",
+            "PARTIALLY_SUPPORTED",
+            "CONTRADICTED",
+            "NOT_FOUND",
+            "INSUFFICIENT_EVIDENCE"
+          ],
+          "description": "Claim 판정 결과. SUPPORTED=근거 확인, PARTIALLY_SUPPORTED=일부 근거, CONTRADICTED=근거와 상충, NOT_FOUND=탐색 후 미발견, INSUFFICIENT_EVIDENCE=탐색 제한으로 판정 불가.",
+          "examples": ["SUPPORTED"]
+        },
+        "reason": {
+          "type": "string",
+          "description": "판정 근거 설명. 정적 신호 ID 또는 근거 발췌를 참조한다.",
+          "examples": ["ev-001의 register_tool 함수가 MCP tool 등록 Claim을 뒷받침한다."]
+        },
+        "evidence_signal_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "이 판정을 뒷받침하는 EvidenceSignal ID 목록.",
+          "examples": [["ev-001", "ev-002"]]
+        },
+        "limitations": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "이 Claim 판정의 분석 한계 메시지.",
+          "examples": [["전체 소스 본문이 없어 구현 완전성을 확인하지 못함"]]
+        }
+      }
+    },
+    "EvidenceTaskResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task_id", "status", "claim_verdicts", "evidence_signal_ids", "search_limit_reached", "limitations"],
+      "properties": {
+        "task_id": {
+          "type": "string",
+          "description": "대상 EvidenceTask ID.",
+          "examples": ["task-001"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["RESOLVED", "INSUFFICIENT_EVIDENCE"],
+          "description": "Task 최종 상태.",
+          "examples": ["RESOLVED"]
+        },
+        "claim_verdicts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ClaimVerdict" },
+          "description": "이 Task에 포함된 Claim별 판정 결과 목록."
+        },
+        "evidence_signal_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "이 Task에서 확인된 EvidenceSignal ID 전체 목록.",
+          "examples": [["ev-001", "ev-002"]]
+        },
+        "search_limit_reached": {
+          "type": "boolean",
+          "description": "task_search_attempt 한도 초과 여부.",
+          "examples": [false]
+        },
+        "limitations": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "이 Task의 분석 한계 메시지.",
+          "examples": [["mcp/ 디렉토리 본문을 수집하지 못함"]]
         }
       }
     },
@@ -1195,66 +1373,154 @@ Analysis Agent는 다음을 수행하지 않는다.
 
 ## 8. 2차 Analysis Prompt 초안
 
-### 8.1 System Prompt 초안
+Analysis Agent의 Prompt는 노드별로 분리한다. 각 노드 Prompt는 해당 노드의 **입력**과 **출력**을 명시한다.
+
+### 8.1 claim_analyzer Prompt
+
+**역할**: README에서 검증 대상 Claim 목록을 추출한다.
+
+**입력**: `readme_text`, `repository_metadata_json`, `summary_result_json`(참고용)
+
+**출력**: Claim 배열 (`claim_id`, `claim_text`, `source_section`)
 
 ```text
-You are AgentHub Analysis Agent.
+System:
+You are AgentHub claim_analyzer.
+Extract verifiable claims from the provided README text.
+Do not copy claims from the Summary result; use it only as context.
+Do not regenerate one_line_summary, readme_summary, project_purpose, or target_users.
+For each claim, record claim_id, claim_text, and source_section.
+Return JSON only.
 
-Your task is to analyze a GitHub repository using only the provided repository metadata, README text, summary result, shallow file tree, and collected static file/config signals.
-
-You must produce structured JSON that matches the RepositoryAnalysis schema.
-
-Rules:
-- Use only the provided inputs.
-- Extract the Claim list directly from the README text. Do not copy claims from the Summary result.
-- Do not regenerate one_line_summary, readme_summary, project_purpose, or target_users. The Summary result is provided only as context for limitations, overview, and hints.
-- Separate README claims from static evidence signals.
-- Treat evidence_signals as static signals for developer follow-up, not as proof of runtime behavior.
-- Do not claim that code execution, tests, benchmarks, runtime tracing, or security assessment has been performed.
-- If static evidence is too weak, set analysis_status to insufficient_evidence.
-- If required EvidenceTasks are all resolved but some optional tasks or secondary claims lack evidence, set analysis_status to completed_with_limitations.
-- If the repository type cannot be classified confidently, set analysis_status to uncertain_classification or agent_type to unknown.
-- Risk signals are candidate warnings only. Phrase them as follow-up items.
-- Preserve the boundary between AI analysis results and community signals.
-- Return JSON only. Do not include Markdown outside JSON.
-```
-
-### 8.2 User Prompt Template 초안
-
-```text
-Repository metadata:
-{{repository_metadata_json}}
-
-Repository snapshot:
-{{repository_snapshot_json}}
-
-Summary result:
-{{repository_summary_json}}
-
+User:
 README text:
 {{readme_text}}
+
+Summary result (context only):
+{{repository_summary_json}}
+
+Extract README claims as a JSON array of { claim_id, claim_text, source_section }.
+```
+
+### 8.2 analysis_planner Prompt
+
+**역할**: Claim 목록을 기능 영역 기준으로 그룹화하여 EvidenceTask 계획을 생성한다.
+
+**입력**: `claims_json`, `shallow_file_tree_json`, `chunk_index_json`
+
+**출력**: AnalysisPlan (`plan_id`, `tasks[]`)
+
+```text
+System:
+You are AgentHub analysis_planner.
+Group the provided claims into EvidenceTask units by functional area.
+For each task, set task_id, claims[], target_paths[], and required (boolean).
+Do not split tasks by physical request size; that is request_builder's responsibility.
+Return JSON only.
+
+User:
+Claims:
+{{claims_json}}
 
 Shallow file tree:
 {{shallow_file_tree_json}}
 
-Collected static file/config signals:
-{{static_signals_json}}
+Chunk index summary:
+{{chunk_index_json}}
+
+Generate an AnalysisPlan JSON object.
+```
+
+### 8.3 evidence_evaluator Prompt
+
+**역할**: 단일 TaskPart(Chunk 묶음)를 평가하여 Claim별 근거 신호와 ClaimVerdict 초안을 생성한다.
+
+**입력**: `task_id`, `claims_json`, `chunks_content` (3만 자 이하)
+
+**출력**: TaskPart 평가 결과 (`task_id`, `part_id`, `evidence_signals[]`, `partial_claim_verdicts[]`)
+
+```text
+System:
+You are AgentHub evidence_evaluator.
+Evaluate the provided file chunks against the given claims.
+For each claim, produce a partial ClaimVerdict with verdict, reason, evidence_signal_ids, and limitations.
+For each evidence signal found, include chunk_id, line_start, line_end, content_excerpt, content_hash.
+Do not claim runtime behavior. Use only the provided chunk content.
+Return JSON only.
+
+User:
+Task ID: {{task_id}}
+Part ID: {{part_id}}
+
+Claims to evaluate:
+{{claims_json}}
+
+File chunk content:
+{{chunks_content}}
+
+Generate a TaskPart evaluation result JSON.
+```
+
+### 8.4 repository_synthesizer Prompt
+
+**역할**: 모든 EvidenceTask 결과를 통합하여 최종 분석 결과를 생성한다.
+
+**입력**: `evidence_task_results_json`, `analysis_claims_json`, `repository_metadata_json`, `summary_result_json`(참고용)
+
+**출력**: RepositoryAnalysis JSON (`analysis_status`, `agent_type`, `tech_stack_summary`, `evidence_task_results`, `evidence_signals`, `risk_signals`, `follow_up_guide`, `analysis_limitations`)
+
+```text
+System:
+You are AgentHub repository_synthesizer.
+Integrate all EvidenceTask results into a single RepositoryAnalysis JSON.
+Determine analysis_status based on required task outcomes:
+  - completed: all required tasks RESOLVED
+  - completed_with_limitations: required tasks resolved but some optional tasks or claims lack evidence
+  - insufficient_evidence: one or more required tasks are INSUFFICIENT_EVIDENCE
+  - uncertain_classification: agent type cannot be confidently determined
+Do not use not_requested, queued, running, failed, or reanalysis_needed; those are managed by Backend/Orchestrator.
+Include evidence_task_results with ClaimVerdict entries.
+Return JSON only.
+
+User:
+Evidence task results:
+{{evidence_task_results_json}}
+
+All claims:
+{{analysis_claims_json}}
+
+Repository metadata:
+{{repository_metadata_json}}
+
+Summary result (context only):
+{{repository_summary_json}}
 
 Generate a RepositoryAnalysis JSON object.
+```
 
-Required tasks:
-1. Extract key README claims.
-2. Identify static evidence signals that may help a developer follow up on each claim.
-3. Suggest one MVP representative agent_type, or use unknown when unclear.
-4. Summarize likely tech stack from README, metadata, and config files only.
-5. Identify risk_signals as candidate follow-up warnings.
-6. Generate a concise follow_up_guide in Korean and English.
-7. Fill analysis_limitations with missing inputs, truncated inputs, and static-analysis limitations.
+### 8.5 result_repair Prompt
 
-Output requirements:
-- analysis_status must be one of: not_requested, queued, running, completed, completed_with_limitations, insufficient_evidence, uncertain_classification, failed, reanalysis_needed.
-- Do not include any facts that are not supported by the provided inputs.
-- Do not merge user/community feedback into AI analysis.
+**역할**: Quality Gate에서 Warning 수준으로 감지된 형식 문제를 보완한다.
+
+**입력**: `malformed_output_json`, `schema_errors_json`
+
+**출력**: 보완된 RepositoryAnalysis JSON
+
+```text
+System:
+You are AgentHub result_repair.
+Fix the provided JSON output to conform to the RepositoryAnalysis schema.
+Do not change analysis content or verdicts; only fix structural and format issues.
+Return JSON only.
+
+User:
+Schema errors detected:
+{{schema_errors_json}}
+
+Malformed output:
+{{malformed_output_json}}
+
+Return a corrected RepositoryAnalysis JSON object.
 ```
 
 ---
@@ -1271,17 +1537,24 @@ Output requirements:
 
 ### 9.2 Analysis 표시
 
+**Backend/Orchestrator 관리 상태** (LLM이 반환하지 않음)
+
 | `analysis_status` | UI 표시 방향 |
 |---|---|
 | `not_requested` | 상세 분석 요청 전 또는 분석 대상 아님 |
 | `queued` | 비동기 분석 대기 중 |
 | `running` | 비동기 분석 진행 중 |
+| `failed` | 분석 실패와 재분석 안내 표시 |
+| `reanalysis_needed` | 새 snapshot 이후 기존 결과가 오래되었음을 표시 |
+
+**LLM 최종 분석 상태** (LLM 출력에서 직접 반환)
+
+| `analysis_status` | UI 표시 방향 |
+|---|---|
 | `completed` | 정적 신호 기반 Claim 대조, Risk 후보, follow-up guide 표시 |
 | `completed_with_limitations` | 분석 결과 표시. 일부 선택 Task 또는 부가 Claim 근거 부족 안내와 함께 한계 섹션 표시 |
 | `insufficient_evidence` | 정적 신호 부족 경고 표시 |
 | `uncertain_classification` | 대표 유형 분류 불확실 표시 |
-| `failed` | 분석 실패와 재분석 안내 표시 |
-| `reanalysis_needed` | 새 snapshot 이후 기존 결과가 오래되었음을 표시 |
 
 ### 9.3 사용자 표현 원칙
 
