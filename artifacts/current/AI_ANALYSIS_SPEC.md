@@ -39,7 +39,7 @@ Analysis Agent는 사용자가 상세 화면에서 분석을 요청할 때 비�
 → Analysis 작업 접수 및 Job 생성 (초기 상태: queued)
 → Snapshot 및 commit_sha 확인
 → 기존 인덱스 확인 (snapshot_id, commit_sha, config_version 일치 여부)
-→ 필요 시 Repository 콘텐츠 수집 (Gitingest 등)
+→ 필요 시 Repository 콘텐츠 수집 (Repository Source Collector 활용)
 → 규칙 기반 전처리 (경로, 파일명, 일반 구조 규칙에 따른 초기 영역 배정)
 → 의미 단위 SourceChunk 생성 (코드, 문서, 설정 등)
 → Embedding 및 하이브리드 검색 인덱스 구축 (Lazy / On-demand)
@@ -106,7 +106,7 @@ flowchart TD
 |---|---|---|
 | **목적** | 레포지토리 개요와 목적을 빠르게 이해할 수 있는 요약 생성 | 정적 파일/디렉토리/설정 신호 분석을 통한 기술 분석 보고서 생성 및 설계 재사용 가이드 제공 |
 | **실행 방식** | `RepositoryBatchJob`에 의해 비동기(배치)로 사전 생성 및 저장. 사용자 조회 API는 즉시 반환 | 사용자 분석 요청 시 `AgentTrace Analysis API`를 통해 비동기로 실행 및 Polling 조회 |
-| **주요 입력** | metadata, README, topics, primary language, shallow file tree | Snapshot(commit_sha 고정), Gitingest 콘텐츠, 설정 파일(package.json, pyproject.toml 등), 1차 요약 결과(배경 참고용) |
+| **주요 입력** | metadata, README, topics, primary language, shallow file tree | Snapshot(commit_sha 고정), Source Collector에 의해 수집된 파일 콘텐츠, 설정 파일(package.json, pyproject.toml 등), 1차 요약 결과(배경 참고용) |
 | **주요 출력** | `repository_summaries` | 공통 분석 결과(구조화 JSON `AreaFinding`, `EvidenceRef`, `ReportSection`), `analysis_reports`(언어별 Markdown 보고서) |
 | **사용자 가치** | “이 레포가 대략 어떤 프로젝트인가” 신속 파악 | “이 레포의 아키텍처와 코드가 실제로 어떻게 동작하고, 내 프로젝트에 어떻게 적용할 수 있는가” 상세 이해 |
 | **분석 한계** | 코드 본문을 정밀 분석하지 않음 | 정적 분석 기반의 추론과 보고서 생성으로 제한 (런타임 동작 보장 안 함) |
@@ -318,7 +318,7 @@ Analysis Agent는 **정적 소스 코드 및 설정 분석 에이전트**이다.
 
 분석은 최신 master/main 브랜치를 임의로 대상으로 하지 않고, Spring Backend가 지정한 Repository 식별자와 정확한 **`commit_sha`**를 기준으로 Snapshot 콘텐츠를 수집한다.
 - **Spring Backend 전달 정보**: `repository_id`, `snapshot_id`, `repository_url`, `commit_sha`
-- **콘텐츠 확보**: 지정된 `commit_sha`를 기준으로 Gitingest 등을 통해 레포지토리 소스 코드를 획득한다.
+- **콘텐츠 확보**: 지정된 `commit_sha`를 기준으로 특정 도구에 종속되지 않는 `Repository Source Collector`를 통해 레포지토리 소스 코드를 획득한다. (필요 시 내부 Adapter 후보로 Gitingest 등을 활용 가능)
 - **데이터 보관 정책**: 획득한 전체 코드 원문은 분석 수행을 위한 임시 컨텍스트로만 사용하며, 장기 보관하지 않는다. 데이터베이스에는 `source_chunks`, 파일/심볼 메타데이터, content hash, embedding 인덱스 정보만을 보관한다.
 
 ### 6.4 파일 분류 프로세스 및 Planner의 역할
@@ -335,7 +335,7 @@ Planner는 공통 8개 분석 영역을 준수하면서도, 대상 프로젝트�
 ### 6.5 SourceChunk 분할 및 인덱싱
 
 #### 6.5.1 의미 단위 SourceChunk 생성
-Gitingest 전체 소스 코드를 임의의 바이트 단위로 자르지 않고, 구문 및 문서 구조를 파악하여 **의미 단위(Semantic Chunk)**로 분할한다.
+수집된 전체 소스 코드를 임의의 바이트 단위로 자르지 않고, 구문 및 문서 구조를 파악하여 **의미 단위(Semantic Chunk)**로 분할한다.
 - **제외 대상**: `.git`, `node_modules`, vendor, dist, build, coverage, generated, cache, lock 파일, 바이너리, 이미지, 대용량 데이터 파일 등은 수집 및 분할 대상에서 기본 제외한다.
 - **코드**: 클래스, 함수, 메서드 단위로 분할하여 독립적인 기능적 맥락 유지.
 - **문서 (Markdown 등)**: 제목(Heading) 및 하위 섹션 단위로 분할.
@@ -753,13 +753,95 @@ Return JSON matching the ReportSections schema only.
 
 ## 11. 구현 전 확인 필요 체크리스트
 
-다음 사항은 코드 및 인프라 명세 확인 없이는 확정할 수 없으므로, 향후 구현 단계의 확인 필요 과제로 기록한다.
-- `[확인 필요]` Gitingest가 특정 commit SHA 기준 수집을 어떤 방식으로 지원하는지
-- `[확인 필요]` AgentHub Backend의 현재 Analysis 요청 및 조회 API 규격
-- `[확인 필요]` AgentTrace와 Spring 사이의 최종 DB 쓰기 책임 소재
-- `[확인 필요]` pgvector 도입 및 Migration 방식
-- `[확인 필요]` durable Worker 실행 및 배포 방식 (Celery, MQ 등)
-- `[확인 필요]` 기존 Callback 호환 유지 여부
-- `[확인 필요]` 기존 Claim 관련 데이터의 Migration 또는 Deprecated 정책
-- `[확인 필요]` 정확한 상태 enum과 테이블명 최종 확정
-- `[확인 필요]` 정확한 API Endpoint 명칭 최종 확정
+향후 구현 단계에서 발생할 수 있는 시행착오를 방지하기 위해, 주요 설계 요소별로 **확정된 방향**, **목표 구현설계**, **현재 구현과의 차이**, 그리고 코드 및 인프라 명세 확인 후 최종 결정할 **구현 전 확인사항**을 정의한다.
+
+### 11.1 Repository 소스 수집 방식
+
+1. **확정된 방향**
+   - Analysis Agent는 특정 도구에 종속되지 않는 `Repository Source Collector` 인터페이스 및 역할을 정립한다.
+   - 공식 계약: 입력(`repository_url`, `commit_sha`, 필요한 인증 정보) 및 출력(지정된 commit 기준 파일 목록, 파일별 원문, 파일 경로, 파일 크기와 유형, content hash, 수집 실패 및 제외 정보).
+   - 분석은 최신 기본 브랜치를 임의로 사용하지 않고, 반드시 지정된 Snapshot과 `commit_sha` 기준으로 수행한다.
+   - Gitingest는 필수 구성요소가 아니며, 필요할 경우 Source Collector의 내부 Adapter 후보로만 사용한다.
+2. **목표 구현설계**
+   - Source Collector가 지정된 `commit_sha` 기준으로 소스 콘텐츠를 획득하여 `source_chunks` 분할 파이프라인으로 전달하는 구조를 확정한다.
+3. **현재 구현과의 차이**
+   - 기존의 프로토타입 설계는 Gitingest를 유일한 콘텐츠 수집 도구로 전제하고 고정 구성요소로 하드코딩하려 했으나, 이를 추상화된 Collector 구조로 교체한다.
+4. **구현 전 확인사항**
+   - `[확인 필요]` Git clone + checkout, GitHub archive/API, 외부 도구 Adapter 중 어떤 구현 방식이 현재 인프라 및 시스템 환경에 적합한지 결정한다.
+
+### 11.2 Backend Analysis API
+
+1. **확정된 방향**
+   - 2차 상세 기술 분석은 사용자 요청 시 비동기 Job으로 실행하며, 기본 흐름은 [사용자 분석 요청 → 분석 식별자 반환 → 상태 Polling → 완료 결과 조회 → 언어별 Markdown 보고서 조회]로 고정한다.
+   - 동일한 Snapshot 및 Analysis Version의 완료 결과는 재사용(Caching)한다.
+   - 동일한 분석이 이미 실행 중이면 중복 실행하지 않고 기존 작업(Job)에 연결한다.
+   - 외부 Spring 사용자 API와 내부 AgentTrace API의 책임을 명확히 분리한다.
+2. **목표 구현설계**
+   - Spring Backend가 사용자 전면 API 및 상태 캐시 흐름을 통제하고, 내부 AgentTrace 비동기 분석 API를 호출하는 구조를 가져간다. API 응답에는 `job_id`와 `analysis_id`를 명시적으로 분리하여 상태 변화를 추적하도록 계약을 정의한다.
+3. **현재 구현과의 차이**
+   - 기존 설계에서는 비동기 Job 상태와 완료 분석 결과의 식별자가 구별되지 않고 API 경로 및 완료 판단 기준이 혼재했으나, 본 명세를 통해 `job_id` / `analysis_id`로 역할이 이원화되었다.
+4. **구현 전 확인사항**
+   - `[확인 필요]` 현재 AgentHub Backend의 기존 Controller와 Endpoint 명명 규칙을 파악하고, 이에 따른 최종 API Endpoint 예시 경로와 기존 API와의 호환 방식을 확정한다.
+
+### 11.3 Spring과 AgentTrace의 DB 쓰기 책임
+
+1. **확정된 방향**
+   - Spring과 AgentTrace는 동일한 PostgreSQL DB를 사용할 수 있으나, 데이터의 무결성을 유지하기 위해 하나의 테이블/데이터에 대해 두 서비스가 동시에 임의로 쓰는(Write) 구조는 금지한다.
+   - **Spring 단독 책임**: `repositories`, `repository_snapshots`, `users`, `user_auth_tokens`, 일반 서비스 데이터.
+   - **AgentTrace 단독 책임**: `source_chunks`, pgvector/임베딩 저장소 정보, `content_indices`, 검색 메타데이터 및 인덱싱 내부 데이터.
+2. **목표 구현설계**
+   - 각 테이블과 엔티티마다 하나의 전담 Write 주체를 설정하여 동시성 충돌을 원천 차단한다.
+3. **현재 구현과의 차이**
+   - 기존에는 분석 이력이나 작업 데이터의 생명주기를 누가 통제하고 DB에 영속화하는지 책임 경계가 명문화되어 있지 않았다.
+4. **구현 전 확인사항**
+   - `[확인 필요]` 공통 Analysis 결과(`repository_analyses`), Analysis Job 상태(`analysis_jobs`), 사용자 Analysis 요청 이력(`user_analysis_requests`), 언어별 Markdown 보고서(`analysis_reports`)의 최종 단일 쓰기 주체를 Backend 및 AgentTrace 코드를 확인하여 확정한다.
+
+### 11.4 Vector 저장 및 검색 방식
+
+1. **확정된 방향**
+   - Embedding 기반 검색은 2차 분석의 필수적인 선결 조건이다.
+   - 검색은 단일 벡터 검색에만 의존하지 않고, 경로/파일명, 심볼, 키워드, 벡터 의미 검색을 조합한 하이브리드 검색으로 수행한다.
+   - `source_chunks`, pgvector(또는 관련 임베딩 정보), `content_indices`는 AgentTrace가 PostgreSQL 내부에서 직접 관리하며, 외부 Vector DB를 별도 필수 인프라로 추가 도입하지 않는다.
+2. **목표 구현설계**
+   - PostgreSQL 데이터베이스 내부에서 SourceChunk와 pgvector(혹은 관련 인덱스 수단)를 활용하여 하이브리드 인덱싱 및 조회를 수행하는 구조로 단일화한다.
+3. **현재 구현과의 차이**
+   - 기존의 파편화된 설계에서는 외부 Vector DB 도입안이 대안으로 명시되어 있었으나, PostgreSQL 내부 관리 방식으로 설계 방향을 공식 확정한다.
+4. **구현 전 확인사항**
+   - `[확인 필요]` PostgreSQL vector extension(pgvector) 사용 및 설치 여부, Embedding 컬럼의 물리 데이터 타입, Migration 방식, Python 및 Spring의 조회/매핑 및 인덱스 생성 방식의 구체적인 물리 설계를 결정한다.
+
+### 11.5 비동기 Worker 실행 방식
+
+1. **확정된 방향**
+   - 최종 목표는 FastAPI 프로세스 메모리와 `BackgroundTasks`에만 의존하지 않는 durable 비동기 실행 구조이다.
+   - PostgreSQL 기반의 durable 경량 Job Queue를 구축하여, Worker 프로세스 실행, 제한된 병렬도(Queue 기반 비동기 프로세스), 상태 저장, 재시도 및 중복 실행 방지를 구현한다.
+   - 동일한 분석 또는 동일한 인덱싱 요청은 하나의 작업을 공유하도록 설계한다.
+2. **목표 구현설계**
+   - 외부 큐 인프라(Redis, RabbitMQ 등)를 새로 추가하는 것을 전제로 삼지 않고, PostgreSQL의 `analysis_jobs` 테이블과 Row locking(SELECT FOR UPDATE SKIP LOCKED 등) 또는 Job claim 메커니즘을 이용한 경량 큐 구조를 기본 설계로 구축한다.
+3. **현재 구현과의 차이**
+   - 기존에는 비동기 작업 처리를 단순 FastAPI 메모리 백그라운드 태스크로 구상하여 서버 다운 시 작업이 소실될 위험이 있었으나, DB 기반 durable Job Queue로 고도화했다.
+4. **구현 전 확인사항**
+   - `[확인 필요]` Worker 프로세스 기동 및 실행 방식, DB row lock 또는 job claim 방식의 구체적 구현, 재시도 정책, timeout 및 heartbeat, 동시성 제한, 배포 단위를 결정한다. (PostgreSQL 기반 구조로 불충분할 때만 외부 MQ 인프라를 대안으로 검토한다.)
+
+### 11.6 기존 Callback과 Claim 관련 구조
+
+1. **확정된 방향**
+   - 목표 MVP의 Backend 연동 방식은 Callback 중심이 아닌 Polling으로 고정한다.
+   - Claim 검증은 중심 분석 파이프라인에서 제외하고 [README와 코드의 불일치 탐지, 분석 신뢰성 보조, 주의사항 생성, 근거 추적]을 위한 보조 기능으로 전면 축소한다.
+   - 기존의 [Claim 기준 EvidenceTask, TaskPart, ClaimVerdict 중심 결과, required Claim 성공 여부에 따른 전체 상태 결정] 구조는 목표 파이프라인에서 완전히 제거한다.
+2. **목표 구현설계**
+   - 8대 영역 구조화 결과(`AreaFinding`) 및 11대 섹션 사용자 보고서(`ReportSection`)를 생성하는 것이 주 파이프라인이 되며, 기존 Claim 관련 테이블은 보조 신호(`evidence_signals`)로만 제한 기록하고 향후 완전 제거를 고려하는 Deprecated 후보로 관리한다.
+3. **현재 구현과의 차이**
+   - 이전 스펙에서는 README의 모든 주장을 검증하는 Claim-Evidence 매핑이 에이전트 핵심 로프였으나, 이번 스펙 개편으로 기술 분석 중심 파이프라인으로 전면 개편되었다.
+4. **구현 전 확인사항**
+   - `[확인 필요]` 기존 Backend Callback API의 즉각적인 제거 여부, 과도기 호환 유지 방식, 기존 Claim 관련 데이터/테이블의 Deprecated 마이그레이션 정책을 최종 확정한다.
+
+### 11.7 테이블명, API Endpoint 및 내부 enum 명칭
+
+1. **확정된 방향**
+   - 필요한 데이터 역할(SourceChunk, Content Index 등), API 동작(요청, 상태조회, 결과조회 등), 그리고 분석 및 결과 영역 상태의 의미(completed, completed_with_limitations, 확인됨, 부분 확인 등)는 이미 기정사실로 확정한다.
+2. **목표 구현설계**
+   - 기정사실로 정의된 개념 모델에 맞게 스키마 컬럼과 DTO 속성(AreaFindingDto, EvidenceRefDto, ReportSectionDto)을 완전히 상호 동기화한다.
+3. **현재 구현과의 차이**
+   - 이전 명세 문서들은 각기 다른 claims, evidenceSignals, LocalizedText 등을 혼용하여 일관성이 깨져 있었으나 본 명세를 통해 최종 DTO 및 DDL 스펙이 동기화되었다.
+4. **구현 전 확인사항**
+   - `[확인 필요]` 명세에 작성된 테이블명, API Endpoint, DTO, 내부 enum 등은 예시이며, 실제 기존 프로젝트 코드의 명명 규칙(단수/복수 규칙, 패키지 네이밍 등)과 Migration 여부를 기존 코드를 확인하여 최종 결정한다.
