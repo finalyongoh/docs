@@ -753,7 +753,7 @@ Return JSON matching the ReportSections schema only.
 
 ## 11. 구현 전 확인 필요 체크리스트
 
-향후 구현 단계에서 발생할 수 있는 시행착오를 방지하기 위해, 주요 설계 요소별로 **확정된 방향**, **목표 구현설계**, **현재 구현과의 차이**, 그리고 코드 및 인프라 명세 확인 후 최종 결정할 **구현 전 확인사항**을 정의한다.
+주요 설계 요소에 대해 합리적으로 제안 및 확정 가능한 기술 사양은 **목표 구현설계**로 구체화하여 고정하고, 기존 데이터 마이그레이션 및 서비스 과도기 운영 정책과 같이 사람의 비즈니스적 판단이 무조건적으로 필요한 사항만 **[구현 전 확인사항 - 결정 필요]**로 선별하여 관리한다.
 
 ### 11.1 Repository 소스 수집 방식
 
@@ -762,12 +762,13 @@ Return JSON matching the ReportSections schema only.
    - 공식 계약: 입력(`repository_url`, `commit_sha`, 필요한 인증 정보) 및 출력(지정된 commit 기준 파일 목록, 파일별 원문, 파일 경로, 파일 크기와 유형, content hash, 수집 실패 및 제외 정보).
    - 분석은 최신 기본 브랜치를 임의로 사용하지 않고, 반드시 지정된 Snapshot과 `commit_sha` 기준으로 수행한다.
    - Gitingest는 필수 구성요소가 아니며, 필요할 경우 Source Collector의 내부 Adapter 후보로만 사용한다.
-2. **목표 구현설계**
-   - Source Collector가 지정된 `commit_sha` 기준으로 소스 콘텐츠를 획득하여 `source_chunks` 분할 파이프라인으로 전달하는 구조를 확정한다.
+2. **목표 구현설계 (에이전트 제안 확정)**
+   - **기본 수집 방식**: OAuth 토큰을 활용한 `GitHub Content API 및 Archive Download (Zip/Tar) API`를 기본 수집 어댑터로 채택한다. SSH/인증 키 오버헤드 없이 특정 `commit_sha` 기준 아카이브를 직접 내려받아 필요한 소스 파일만 메모리 및 임시 디스크에서 Sparse Extraction 처리함으로써 Rate Limit과 성능을 최적화한다.
+   - **Fallback 수집 방식**: API 오류 또는 대용량 레포지토리 등의 사유로 아카이브 다운로드 실패 시 `Git shallow clone & sparse checkout (depth=1)`을 적용하여 차선책으로 소스를 수집한다.
 3. **현재 구현과의 차이**
    - 기존의 프로토타입 설계는 Gitingest를 유일한 콘텐츠 수집 도구로 전제하고 고정 구성요소로 하드코딩하려 했으나, 이를 추상화된 Collector 구조로 교체한다.
 4. **구현 전 확인사항**
-   - `[확인 필요]` Git clone + checkout, GitHub archive/API, 외부 도구 Adapter 중 어떤 구현 방식이 현재 인프라 및 시스템 환경에 적합한지 결정한다.
+   - 없음 (기본 수집 방식으로 확정함).
 
 ### 11.2 Backend Analysis API
 
@@ -776,12 +777,12 @@ Return JSON matching the ReportSections schema only.
    - 동일한 Snapshot 및 Analysis Version의 완료 결과는 재사용(Caching)한다.
    - 동일한 분석이 이미 실행 중이면 중복 실행하지 않고 기존 작업(Job)에 연결한다.
    - 외부 Spring 사용자 API와 내부 AgentTrace API의 책임을 명확히 분리한다.
-2. **목표 구현설계**
-   - Spring Backend가 사용자 전면 API 및 상태 캐시 흐름을 통제하고, 내부 AgentTrace 비동기 분석 API를 호출하는 구조를 가져간다. API 응답에는 `job_id`와 `analysis_id`를 명시적으로 분리하여 상태 변화를 추적하도록 계약을 정의한다.
+2. **목표 구현설계 (에이전트 제안 확정)**
+   - `API_SPEC.md`와 `openapi_draft.yaml`에 상세 설계된 API 리소스 명세(`/api/v1/repositories/{repositoryId}/analysis` 및 하위 status, report 엔드포인트)와 Response/DTO 포맷을 최종 표준 명세로 확정한다. Spring Backend는 사용자 API 인입 통제 및 DB Caching 판단을 수행하고, 내부 AgentTrace의 분석 트리거 API를 호출하도록 설계한다.
 3. **현재 구현과의 차이**
    - 기존 설계에서는 비동기 Job 상태와 완료 분석 결과의 식별자가 구별되지 않고 API 경로 및 완료 판단 기준이 혼재했으나, 본 명세를 통해 `job_id` / `analysis_id`로 역할이 이원화되었다.
 4. **구현 전 확인사항**
-   - `[확인 필요]` 현재 AgentHub Backend의 기존 Controller와 Endpoint 명명 규칙을 파악하고, 이에 따른 최종 API Endpoint 예시 경로와 기존 API와의 호환 방식을 확정한다.
+   - 없음 (정의된 명세를 최종 표준 API 규격으로 확정함).
 
 ### 11.3 Spring과 AgentTrace의 DB 쓰기 책임
 
@@ -789,12 +790,15 @@ Return JSON matching the ReportSections schema only.
    - Spring과 AgentTrace는 동일한 PostgreSQL DB를 사용할 수 있으나, 데이터의 무결성을 유지하기 위해 하나의 테이블/데이터에 대해 두 서비스가 동시에 임의로 쓰는(Write) 구조는 금지한다.
    - **Spring 단독 책임**: `repositories`, `repository_snapshots`, `users`, `user_auth_tokens`, 일반 서비스 데이터.
    - **AgentTrace 단독 책임**: `source_chunks`, pgvector/임베딩 저장소 정보, `content_indices`, 검색 메타데이터 및 인덱싱 내부 데이터.
-2. **목표 구현설계**
-   - 각 테이블과 엔티티마다 하나의 전담 Write 주체를 설정하여 동시성 충돌을 원천 차단한다.
+2. **목표 구현설계 (에이전트 제안 확정)**
+   - 엔티티별 Write 단일 책임 주체를 다음과 같이 공식 분배 및 확정한다.
+     - `user_analysis_requests` (요청 이력): 사용자의 요청 접수를 담당하는 **Spring Backend**가 단독으로 Write를 수행한다.
+     - `analysis_jobs` (비동기 작업): 최초 queued 상태의 Job 생성은 **Spring Backend**가 수행하나, 작업 실행 및 완료/실패에 따른 상태값 변경(`RUNNING`, `COMPLETED`, `FAILED`)과 에러 로그 갱신 책임은 **AgentTrace**가 전담한다.
+     - `repository_analyses` (8대 영역 결과) & `analysis_reports` (Markdown 보고서): LLM 기술 분석 및 Markdown 번역/렌더링의 주체인 **AgentTrace**가 분석 성공 시 단독으로 Write를 수행한다.
 3. **현재 구현과의 차이**
    - 기존에는 분석 이력이나 작업 데이터의 생명주기를 누가 통제하고 DB에 영속화하는지 책임 경계가 명문화되어 있지 않았다.
 4. **구현 전 확인사항**
-   - `[확인 필요]` 공통 Analysis 결과(`repository_analyses`), Analysis Job 상태(`analysis_jobs`), 사용자 Analysis 요청 이력(`user_analysis_requests`), 언어별 Markdown 보고서(`analysis_reports`)의 최종 단일 쓰기 주체를 Backend 및 AgentTrace 코드를 확인하여 확정한다.
+   - 없음 (분배된 책임을 최종 설계 계약으로 확정함).
 
 ### 11.4 Vector 저장 및 검색 방식
 
@@ -802,12 +806,12 @@ Return JSON matching the ReportSections schema only.
    - Embedding 기반 검색은 2차 분석의 필수적인 선결 조건이다.
    - 검색은 단일 벡터 검색에만 의존하지 않고, 경로/파일명, 심볼, 키워드, 벡터 의미 검색을 조합한 하이브리드 검색으로 수행한다.
    - `source_chunks`, pgvector(또는 관련 임베딩 정보), `content_indices`는 AgentTrace가 PostgreSQL 내부에서 직접 관리하며, 외부 Vector DB를 별도 필수 인프라로 추가 도입하지 않는다.
-2. **목표 구현설계**
-   - PostgreSQL 데이터베이스 내부에서 SourceChunk와 pgvector(혹은 관련 인덱스 수단)를 활용하여 하이브리드 인덱싱 및 조회를 수행하는 구조로 단일화한다.
+2. **목표 구현설계 (에이전트 제안 확정)**
+   - PostgreSQL의 `pgvector` 확장을 공식 채택하고, OpenAI `text-embedding-3-small` 등의 표준 차원에 부합하는 **`vector(1536)`** 컬럼 데이터 타입을 기본 물리 규격으로 확정한다. Python(SQLAlchemy/pgvector) 및 Spring(Hibernate/pgvector 라이브러리) 계층에서 해당 컬럼을 매핑하여 하이브리드 검색 후보 Chunk 탐색 쿼리를 수행한다.
 3. **현재 구현과의 차이**
    - 기존의 파편화된 설계에서는 외부 Vector DB 도입안이 대안으로 명시되어 있었으나, PostgreSQL 내부 관리 방식으로 설계 방향을 공식 확정한다.
 4. **구현 전 확인사항**
-   - `[확인 필요]` PostgreSQL vector extension(pgvector) 사용 및 설치 여부, Embedding 컬럼의 물리 데이터 타입, Migration 방식, Python 및 Spring의 조회/매핑 및 인덱스 생성 방식의 구체적인 물리 설계를 결정한다.
+   - 없음 (PostgreSQL pgvector 내부 관리를 물리 규격으로 확정함).
 
 ### 11.5 비동기 Worker 실행 방식
 
@@ -815,12 +819,13 @@ Return JSON matching the ReportSections schema only.
    - 최종 목표는 FastAPI 프로세스 메모리와 `BackgroundTasks`에만 의존하지 않는 durable 비동기 실행 구조이다.
    - PostgreSQL 기반의 durable 경량 Job Queue를 구축하여, Worker 프로세스 실행, 제한된 병렬도(Queue 기반 비동기 프로세스), 상태 저장, 재시도 및 중복 실행 방지를 구현한다.
    - 동일한 분석 또는 동일한 인덱싱 요청은 하나의 작업을 공유하도록 설계한다.
-2. **목표 구현설계**
-   - 외부 큐 인프라(Redis, RabbitMQ 등)를 새로 추가하는 것을 전제로 삼지 않고, PostgreSQL의 `analysis_jobs` 테이블과 Row locking(SELECT FOR UPDATE SKIP LOCKED 등) 또는 Job claim 메커니즘을 이용한 경량 큐 구조를 기본 설계로 구축한다.
+2. **목표 구현설계 (에이전트 제안 확정)**
+   - PostgreSQL의 `analysis_jobs` 테이블과 **`SELECT FOR UPDATE SKIP LOCKED`** row-level 락 방식을 사용하여 분산된 Worker 프로세스가 경합 없이 안전하게 queued 작업을 점유(Claim)하도록 제어한다.
+   - `analysis_jobs` 테이블에 `started_at`과 `heartbeat_at` 컬럼을 명시적으로 추가하여, 각 Worker가 30초 주기로 heartbeat를 업데이트한다. 최종 5분 이상 업데이트되지 않는 임계 상태 of stale running 작업은 유실(Server Down 등) 상태로 감지해 자동으로 실패(`FAILED`) 또는 재처리 처리하는 fail-safe 루틴을 기본 비동기 큐 메커니즘으로 고정한다.
 3. **현재 구현과의 차이**
    - 기존에는 비동기 작업 처리를 단순 FastAPI 메모리 백그라운드 태스크로 구상하여 서버 다운 시 작업이 소실될 위험이 있었으나, DB 기반 durable Job Queue로 고도화했다.
 4. **구현 전 확인사항**
-   - `[확인 필요]` Worker 프로세스 기동 및 실행 방식, DB row lock 또는 job claim 방식의 구체적 구현, 재시도 정책, timeout 및 heartbeat, 동시성 제한, 배포 단위를 결정한다. (PostgreSQL 기반 구조로 불충분할 때만 외부 MQ 인프라를 대안으로 검토한다.)
+   - 없음 (PostgreSQL row lock 및 heartbeat 방식을 큐 표준 구조로 확정함. 단, 성능/트래픽 한계로 불충분할 때만 외부 MQ 인프라를 대안으로 검토한다.)
 
 ### 11.6 기존 Callback과 Claim 관련 구조
 
@@ -832,16 +837,17 @@ Return JSON matching the ReportSections schema only.
    - 8대 영역 구조화 결과(`AreaFinding`) 및 11대 섹션 사용자 보고서(`ReportSection`)를 생성하는 것이 주 파이프라인이 되며, 기존 Claim 관련 테이블은 보조 신호(`evidence_signals`)로만 제한 기록하고 향후 완전 제거를 고려하는 Deprecated 후보로 관리한다.
 3. **현재 구현과의 차이**
    - 이전 스펙에서는 README의 모든 주장을 검증하는 Claim-Evidence 매핑이 에이전트 핵심 로프였으나, 이번 스펙 개편으로 기술 분석 중심 파이프라인으로 전면 개편되었다.
-4. **구현 전 확인사항**
-   - `[확인 필요]` 기존 Backend Callback API의 즉각적인 제거 여부, 과도기 호환 유지 방식, 기존 Claim 관련 데이터/테이블의 Deprecated 마이그레이션 정책을 최종 확정한다.
+4. **구현 전 확인사항 (인간 결정 필요)**
+   - **`[결정 필요 - 기존 Callback 제거]`**: 과도기 운영 단계 없이 기존 Backend Callback API를 즉각 중단하고 Polling 방식으로 전환할지, 혹은 연동 호환을 위해 과도기 기간 동안 유지할지 여부.
+   - **`[결정 필요 - 구버전 데이터 마이그레이션]`**: 기존 DB에 저장되어 있는 구버전 Claim 검증 기반의 분석 결과와 리스크 신호 데이터를 새 8대 영역 및 11대 섹션 구조화 규격으로 일괄 변환(재실행)하여 마이그레이션할 것인지, 아니면 구 데이터는 Deprecated 처리하여 단순 읽기전용 조회 또는 미사용(단절)할 것인지 여부.
 
 ### 11.7 테이블명, API Endpoint 및 내부 enum 명칭
 
 1. **확정된 방향**
    - 필요한 데이터 역할(SourceChunk, Content Index 등), API 동작(요청, 상태조회, 결과조회 등), 그리고 분석 및 결과 영역 상태의 의미(completed, completed_with_limitations, 확인됨, 부분 확인 등)는 이미 기정사실로 확정한다.
-2. **목표 구현설계**
-   - 기정사실로 정의된 개념 모델에 맞게 스키마 컬럼과 DTO 속성(AreaFindingDto, EvidenceRefDto, ReportSectionDto)을 완전히 상호 동기화한다.
+2. **목표 구현설계 (에이전트 제안 확정)**
+   - `DB_SCHEMA.md`에 명시된 신규/개편 테이블명(`source_chunks`, `content_indices`, `analysis_jobs`, `repository_analyses`, `analysis_reports`) 및 Unique 제약조건, 그리고 DTO 규격(`RepositoryAnalysisResponse`, `AreaFindingDto`, `EvidenceRefDto`, `ReportSectionDto`)을 표준 아키텍처 네이밍으로 승격하여 확정한다.
 3. **현재 구현과의 차이**
    - 이전 명세 문서들은 각기 다른 claims, evidenceSignals, LocalizedText 등을 혼용하여 일관성이 깨져 있었으나 본 명세를 통해 최종 DTO 및 DDL 스펙이 동기화되었다.
 4. **구현 전 확인사항**
-   - `[확인 필요]` 명세에 작성된 테이블명, API Endpoint, DTO, 내부 enum 등은 예시이며, 실제 기존 프로젝트 코드의 명명 규칙(단수/복수 규칙, 패키지 네이밍 등)과 Migration 여부를 기존 코드를 확인하여 최종 결정한다.
+   - 없음 (정합화된 물리 명칭 및 규격을 표준 스키마 계약으로 확정함).

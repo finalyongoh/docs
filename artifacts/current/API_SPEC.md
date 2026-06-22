@@ -1,8 +1,8 @@
-# AgentHub API 계약 명세 초안 (예시 경로 및 후보 명세) [확인 필요]
+# AgentHub API 계약 명세 초안 (확정 명세)
 
 ## 1. 문서 목적
 
-본 문서는 AgentHub의 프론트엔드, 백엔드, 배치, AI 분석 서비스 간 API 계약을 명확히 하기 위한 명세서이다. 2차 Analysis Agent의 목적이 Claim 검증에서 **Repository 기술 분석 보고서 생성 및 8대 공통 영역 구조화**로 개편됨에 따라, 분석 요청, 비동기 상태 Polling, 구조화 JSON 결과 조회, 언어별 Markdown 보고서 조회와 관련된 API를 목표 설계에 부합하도록 정비한다. 본 API Endpoint 및 경로는 초안이며 기존 Backend 규칙 확인 후 최종 확정할 예정이다. `[확인 필요]`
+본 문서는 AgentHub의 프론트엔드, 백엔드, 배치, AI 분석 서비스 간 API 계약을 명확히 하기 위한 명세서이다. 2차 Analysis Agent의 목적이 Claim 검증에서 **Repository 기술 분석 보고서 생성 및 8대 공통 영역 구조화**로 개편됨에 따라, 분석 요청, 비동기 상태 Polling, 구조화 JSON 결과 조회, 언어별 Markdown 보고서 조회와 관련된 API를 목표 설계에 부합하도록 정비한다. 본 API Endpoint 및 경로는 AI 분석 스펙 문서의 목표 설계에 부합하도록 표준 계약으로 확정한다.
 
 ---
 
@@ -38,12 +38,12 @@
 
 ---
 
-## 5. Endpoint 상세 명세 (예시 경로 초안) [확인 필요]
+## 5. Endpoint 상세 명세
 
 ### 5.1 2차 Analysis 상세 분석 요청
 
 - **Method**: `POST`
-- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis` (예시 경로 초안) `[확인 필요]`
+- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis`
 - **권한**: USER
 - **설명**: 특정 레포지토리에 대한 2차 기술 분석을 비동기 작업으로 요청한다.
   - **결과 재사용**: 동일한 Snapshot(commit_sha 고정)과 Analysis Version에 대한 분석 결과가 `completed` 또는 `completed_with_limitations` 상태로 이미 데이터베이스에 존재하면, 비동기 Job을 새로 생성하지 않고 즉시 기존 `analysis_id`와 함께 완료 상태(`is_cached: true`, `job_id: null`)를 반환한다.
@@ -76,7 +76,7 @@
 ### 5.2 2차 Analysis 상태 조회
 
 - **Method**: `GET`
-- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis/status` (예시 경로 초안) `[확인 필요]`
+- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis/status`
 - **권한**: GUEST
 - **설명**: `job_id`를 기반으로 2차 Analysis Agent 작업의 현재 실행 단계를 조회한다. (실행 작업 식별자와 완료 결과 식별자 분리)
 - **Request Path Parameters**:
@@ -109,7 +109,7 @@
 ### 5.3 2차 Analysis 구조화 결과 조회
 
 - **Method**: `GET`
-- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis` (예시 경로 초안) `[확인 필요]`
+- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis`
 - **권한**: GUEST
 - **설명**: 분석 완료된 2차 Analysis Agent의 구조화 JSON 결과를 조회한다. (한국어 단일 텍스트 구조)
 - **Request Path Parameters**:
@@ -124,7 +124,7 @@
 ### 5.4 2차 Analysis 렌더러 보고서 조회
 
 - **Method**: `GET`
-- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis/report` (예시 경로 초안) `[확인 필요]`
+- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis/report`
 - **권한**: GUEST
 - **설명**: 구조화 분석 결과를 기반으로 Markdown Renderer가 생성한 11대 섹션 기술 분석 보고서를 조회한다. 타 언어(영어 등) 요청 시 번역 및 렌더링된 보고서를 반환한다.
 - **Request Path Parameters**:

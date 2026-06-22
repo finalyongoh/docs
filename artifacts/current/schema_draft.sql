@@ -1,6 +1,6 @@
--- AgentHub PostgreSQL DDL 초안 (목표 설계 후보안) [확인 필요]
--- 상태: 초안이며 검토 필요 [확인 필요]
--- 전제: 기존 문서에서 DB가 최종 확정되지 않았으므로 PostgreSQL 채택 가정으로 작성한다.
+-- AgentHub PostgreSQL DDL 초안 (물리 스키마 확정 제안)
+-- 상태: 확정 설계 제안
+-- 전제: pgvector 및 PostgreSQL 내부 리소스 관리를 기본 설계로 확정하여 작성한다.
 -- 주의: updated_at 자동 갱신 trigger는 MVP 초안에서 제외한다. 애플리케이션 계층 또는 후속 migration에서 처리한다.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -751,9 +751,8 @@ CREATE INDEX idx_change_events_collection_job
 -- 11. Notes
 -- =========================================================
 
--- [확인 필요] PostgreSQL을 최종 DB로 확정할지 결정해야 한다.
--- [확인 필요] JPA/MyBatis 선택에 따라 일부 index/constraint 명명 규칙은 조정될 수 있다.
--- [확인 필요] repository_files.raw_storage_uri는 Object Storage 도입 여부에 따라 제거 또는 확정한다.
--- [확인 필요] comments/reactions/reports의 polymorphic target 구조는 MVP 단순화를 위한 선택이다.
---              엄격한 FK 무결성이 필요하면 대상별 테이블 분리를 검토한다.
--- [확인 필요] updated_at 자동 갱신은 trigger 또는 application layer 중 하나로 일관되게 처리한다.
+-- * PostgreSQL 및 pgvector를 최종 데이터베이스 및 임베딩 관리 인프라로 확정한다.
+-- * [결정 필요 - 데이터베이스 ORM] JPA/MyBatis/SQLAlchemy 등 프레임워크 선택에 따라 일부 index/constraint 명명 규칙은 실제 엔티티 명명과 동기화되어야 한다.
+-- * [결정 필요 - Object Storage 연계] repository_files.raw_storage_uri는 소스 수집 파일의 Object Storage 저장 정책 수립 시 연계 및 확정한다.
+-- * [운영 참고] comments/reactions/reports의 polymorphic target 구조는 MVP 단순화를 위한 선택이다. 엄격한 FK 무결성이 필요하면 대상별 테이블 분리를 검토한다.
+-- * [운영 참고] updated_at 자동 갱신은 trigger 또는 application layer 중 하나로 일관되게 처리한다.

@@ -1,8 +1,8 @@
 # AgentHub DB 물리 스키마 초안
 
-> 상태: 목표 설계 후보안 [확인 필요]  
+> 상태: 물리 스키마 확정 제안  
 > 기준 문서: `시스템정의서.md`, `요구사항정의서.md`, `유즈케이스.md`, `시스템설계서.md`, `AI_ANALYSIS_SPEC.md`  
-> 전제: PostgreSQL 채택 가정 물리 스키마 초안 [확인 필요].  
+> 전제: PostgreSQL 채택 가정 물리 스키마.  
 > 원칙: 2차 Analysis Agent의 개편된 기술 분석 파이프라인 데이터 구조(SourceChunk, Content Index, Embedding, 비동기 Job, 언어별 보고서, 사용자 요청 이력)를 반영하고 기존 Claim 중심 테이블을 deprecated로 정의하여 일관성을 맞춘다.
 
 ---
@@ -34,8 +34,8 @@
 - **보조 검증 추적용**: 문서와 코드의 불일치 탐지, 분석 신뢰성 보조를 위한 Claim-Evidence 추적 기능이 명시적으로 필요한 경우에 한해, 하위 호환성 유지 목적으로 데이터를 제한적으로 기록하며, 향후 완전 스키마 단순화 시 Drop 마이그레이션 대상 검토 후보로 지정한다.
 - **위치 정보 일치**: `evidence_signals`가 보조 추적용으로 남을 경우에도, AI 분석 스펙 문서에서 정의한 위치 정보(`chunk_id`, `line_start`, `line_end`, `content_excerpt`, `content_hash`) 컬럼을 포함시켜 일관성을 맞춘다.
 
-### 2.5 Embedding 외부 저장소 연계 및 생명주기 [확인 필요]
-- **개념적 Embedding 저장소 연계**: `source_chunks` 테이블의 개별 Chunk에 대한 Embedding 벡터 데이터(예: 1536차원 등)는 별도의 외부 벡터 저장소(예: Pinecone) 또는 pgvector 인덱스(도입 여부 및 마이그레이션 방식은 `[확인 필요]`)에 저장·인덱싱되며, 물리적으로 `chunk_id`를 매핑 키로 참조하여 하이브리드 검색의 후보 Chunk 탐색을 수행한다.
+### 2.5 Embedding 외부 저장소 연계 및 생명주기
+- **개념적 Embedding 저장소 연계**: `source_chunks` 테이블의 개별 Chunk에 대한 Embedding 벡터 데이터(예: 1536차원 등)는 pgvector 인덱스(pgvector 도입 및 마이그레이션 구체화 정책은 `[결정 필요]`)에 저장·인덱싱되며, 물리적으로 `chunk_id`를 매핑 키로 참조하여 하이브리드 검색의 후보 Chunk 탐색을 수행한다.
 - **인덱싱 생명주기**: 새 인덱스가 빌드 중(`BUILDING` 상태)인 동안에는 기존 `COMPLETED` 상태의 사용 가능한 인덱스를 유지하여 검색 서비스를 계속 제공한다.
 - **임의 종합 점수제 금지**: 검색 순위나 스코어는 후보 탐색의 참고 정보로만 사용되며, 최종 Chunk 선택을 위해 다차원 검색 결과를 가중치로 합산하는 임의의 종합 점수제는 적용하지 않는다.
 
@@ -99,15 +99,15 @@
 
 ---
 
-## 5. 분석 관련 테이블 물리 컬럼 정의 (목표 설계 후보안) [확인 필요]
+## 5. 분석 관련 테이블 물리 컬럼 정의 (목표 설계)
 
-### 5.0 repository_snapshots (기존 컬럼 보완 및 [확인 필요])
+### 5.0 repository_snapshots (기존 컬럼 보완)
 
 | 컬럼명 | 타입 | Null | 기본값 | 설명 | 비고 |
 |---|---|---|---|---|---|
 | snapshot_id | uuid | N | gen_random_uuid() | 스냅샷 PK | |
 | repository_id | uuid | N | | 레포지토리 FK | repositories |
-| commit_sha | varchar(40) | N | | 수집 및 분석 시점의 고정 commit SHA | [확인 필요] |
+| commit_sha | varchar(40) | N | | 수집 및 분석 시점의 고정 commit SHA | |
 | stars | integer | N | 0 | 스타 수 | |
 | forks | integer | N | 0 | 포크 수 | |
 | open_issues | integer | N | 0 | 오픈 이슈 수 | |
