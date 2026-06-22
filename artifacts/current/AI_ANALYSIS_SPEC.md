@@ -52,8 +52,8 @@ Analysis Agent는 사용자가 상세 화면에서 분석을 요청할 때 비�
 → 문제 영역 감지 시 Targeted Repair 실행 (최대 2회)
 → Report Synthesis (Report Synthesizer가 11대 섹션 구조화 ReportSection 리스트 생성)
 → Mermaid 다이어그램 생성 및 문법 검증
-→ Markdown Renderer를 통한 언어별 최종 Markdown 보고서 생성
-→ 구조화 결과 및 언어별 보고서 DB 저장
+→ 기본 구조화 결과(한국어) 및 보고서 생성 및 DB 저장
+→ (온디맨드 시점) 영어 등 타 언어 조회 요청 시 Markdown Renderer를 통한 실시간 번역/렌더링 및 캐시 DB 저장
 → Spring Backend에 작업 완료 알림 및 상태 변경 (completed / completed_with_limitations)
 ```
 
@@ -319,7 +319,7 @@ Analysis Agent는 **정적 소스 코드 및 설정 분석 에이전트**이다.
 분석은 최신 master/main 브랜치를 임의로 대상으로 하지 않고, Spring Backend가 지정한 Repository 식별자와 정확한 **`commit_sha`**를 기준으로 Snapshot 콘텐츠를 수집한다.
 - **Spring Backend 전달 정보**: `repository_id`, `snapshot_id`, `repository_url`, `commit_sha`
 - **콘텐츠 확보**: 지정된 `commit_sha`를 기준으로 특정 도구에 종속되지 않는 `Repository Source Collector`를 통해 레포지토리 소스 코드를 획득한다. (필요 시 내부 Adapter 후보로 Gitingest 등을 활용 가능)
-- **데이터 보관 정책**: 획득한 전체 코드 원문은 분석 수행을 위한 임시 컨텍스트로만 사용하며, 장기 보관하지 않는다. 데이터베이스에는 `source_chunks`, 파일/심볼 메타데이터, content hash, embedding 인덱스 정보만을 보관한다.
+- **데이터 보관 정책**: 수집한 전체 코드 아카이브 원본(예: Zip/Tar 파일 등)은 수집 및 분석 완료 후 즉각 파기하여 장기 보관하지 않는다. 단, 의미 단위로 분할된 개별 **`source_chunks` 테이블의 텍스트 본문(content)** 및 embedding 벡터 데이터는 향후 하이브리드 검색 후보 조회 및 증거 코드 뷰어 제공을 위해 데이터베이스에 영속적으로 보관한다.
 
 ### 6.4 파일 분류 프로세스 및 Planner의 역할
 
@@ -466,6 +466,11 @@ AreaFinding 간의 모순, 근거 누락, 혹은 JSON 구조 오류가 발생할
    - Chunk 재검색 및 해당 영역만 LLM 재분석 실행
    - 보정된 AreaFinding으로 교체한 뒤 Quality Gate 재평가
 3. 횟수 제한: 영역별 최대 2회까지 Targeted Repair를 반복하며, 2회 실패 시에도 해결되지 않은 정보는 '부분 확인' 또는 '확인 불가' 상태로 처리하고 limitations에 기록을 남긴 채 완료한다.
+4. **전체 분석 실패 (FAILED) 전환 조건**:
+   - 분석 결과 JSON 자체가 손상되거나 구조가 깨져 파싱이 불가능한 경우.
+   - Embedding 빌드 및 인덱싱 과정이 재시도 한도 초과로 최종 실패하여 하이브리드 검색 자체가 불가능한 경우.
+   - 8개 공통 분석 영역 전체가 `unconfirmed`로 도출되거나 시스템적 예외(API Timeout 등)가 발생하여 어떠한 의미 있는 분석 결과도 제공할 수 없는 경우.
+   *(※ 특정 1~2개 영역에서 정보가 부족하거나 Targeted Repair에 실패한 경우에는 FAILED 처리하지 않고 `completed_with_limitations` 등급 상태로 완화하여 저장 및 서빙한다.)*
 ```
 
 ### 6.13 Report Synthesis 및 11대 보고서 섹션
@@ -473,6 +478,7 @@ AreaFinding 간의 모순, 근거 누락, 혹은 JSON 구조 오류가 발생할
 #### 6.13.1 구조화된 ReportSection 리스트 생성
 1. **Report Synthesizer 노드**: 검증이 완료된 `AreaFinding` 및 `EvidenceRef` 정보를 주입받아, Markdown 텍스트를 직접 한 번에 생성하지 않고 구조화된 **`ReportSection`** 객체들의 배열을 결과로 도출한다.
 2. **Markdown Renderer**: Renderer 레이어는 이 구조화된 `ReportSection` 리스트 데이터를 입력받아 최종 사용자용 기술 분석 Markdown 보고서를 조립 및 생성한다.
+3. **다국어 온디맨드 번역 및 렌더링**: 2차 분석 완료 시점에는 기본 결과물(한국어 구조화 JSON 및 기본 보고서)만 데이터베이스에 영속화한다. 이후 사용자가 영어(`en`) 등 다른 언어로 보고서 조회를 요청하는 시점에, 저장된 구조화 JSON(`repository_analyses.result_json`)의 내용을 LLM 번역 렌더러를 기동하여 온디맨드(On-demand)로 번역 및 Markdown 조립을 완료한 뒤, `analysis_reports` 테이블에 언어별 캐시로 독립 저장한다. 이로써 분석 수행 시점의 성능 오버헤드와 API 지연을 방지한다.
 
 ```json
 {
@@ -510,7 +516,7 @@ AreaFinding 간의 모순, 근거 누락, 혹은 JSON 구조 오류가 발생할
 
 ### 6.14 비동기 작업 및 결과 재사용
 
-- **결과 재사용**: 동일한 Snapshot(commit_sha 고정)과 Analysis Version(예: `analysis-v2`)의 완료 결과가 이미 데이터베이스에 존재하면 캐시된 결과를 즉시 반환하여 재사용한다.
+- **결과 재사용**: 동일한 Snapshot(commit_sha 고정)과 Analysis Version의 완료 결과가 이미 데이터베이스에 존재하면 캐시된 결과를 즉시 반환하여 재사용한다. 여기서 **Analysis Version**은 AI 에이전트의 프롬프트 템플릿 및 분석 규칙의 릴리즈 버전(예: `analysis-v2`)을 가리키며, 에이전트 코드 및 로직 갱신 시 서버 설정에 의해 버전업되어 파라미터로 주입되는 백엔드 지정 식별자이다.
 - **실행 중인 작업 연결**: 동일한 분석 작업이 이미 `queued` 혹은 `running` 상태로 실행 중이면, 중복 분석을 생성하지 않고 기존 작업의 식별자(Job ID)를 반환하여 연결한다.
 - **이력 분리**: 공통 분석 결과(`repository_analyses`)와 사용자 요청 이력(`user_analysis_requests`)을 별도 테이블로 분리 관리한다.
 - **내구성 및 병렬도**: FastAPI `BackgroundTasks`에만 의존하지 않고, 내구성 있는 작업 상태 저장소와 제한된 Worker 병렬도(Queue 기반 비동기 프로세스)를 목표 설계로 정의한다.
