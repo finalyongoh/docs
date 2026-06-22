@@ -1,8 +1,8 @@
-# AgentHub API 계약 명세 초안
+# AgentHub API 계약 명세 초안 (예시 경로 및 후보 명세) [확인 필요]
 
 ## 1. 문서 목적
 
-본 문서는 AgentHub의 프론트엔드, 백엔드, 배치, AI 분석 서비스 간 API 계약을 명확히 하기 위한 명세서이다. 2차 Analysis Agent의 목적이 Claim 검증에서 **Repository 기술 분석 보고서 생성 및 8대 공통 영역 구조화**로 개편됨에 따라, 분석 요청, 비동기 상태 Polling, 구조화 JSON 결과 조회, 언어별 Markdown 보고서 조회와 관련된 API를 목표 설계에 부합하도록 정비한다.
+본 문서는 AgentHub의 프론트엔드, 백엔드, 배치, AI 분석 서비스 간 API 계약을 명확히 하기 위한 명세서이다. 2차 Analysis Agent의 목적이 Claim 검증에서 **Repository 기술 분석 보고서 생성 및 8대 공통 영역 구조화**로 개편됨에 따라, 분석 요청, 비동기 상태 Polling, 구조화 JSON 결과 조회, 언어별 Markdown 보고서 조회와 관련된 API를 목표 설계에 부합하도록 정비한다. 본 API Endpoint 및 경로는 초안이며 기존 Backend 규칙 확인 후 최종 확정할 예정이다. `[확인 필요]`
 
 ---
 
@@ -38,52 +38,78 @@
 
 ---
 
-## 5. Endpoint 상세 명세 (Analysis API 핵심 개편)
+## 5. Endpoint 상세 명세 (예시 경로 초안) [확인 필요]
 
 ### 5.1 2차 Analysis 상세 분석 요청
 
 - **Method**: `POST`
-- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis`
+- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis` (예시 경로 초안) `[확인 필요]`
 - **권한**: USER
 - **설명**: 특정 레포지토리에 대한 2차 기술 분석을 비동기 작업으로 요청한다.
-  - **결과 재사용**: 동일한 Snapshot(commit_sha 고정)과 Analysis Version에 대한 분석 결과가 `completed` 또는 `completed_with_limitations` 상태로 이미 데이터베이스에 존재하면, 비동기 Job을 새로 생성하지 않고 즉시 기존 `analysis_id`와 함께 완료 상태(`is_cached: true`)를 반환한다.
-  - **실행 중 작업 연결**: 동일한 분석이 이미 `queued` 혹은 `running` 상태로 실행 중인 경우, 중복 작업을 생성하지 않고 기존 Job ID와 작업 연결 정보(`is_cached: false`)를 반환하여 클라이언트가 Polling하도록 유도한다.
+  - **결과 재사용**: 동일한 Snapshot(commit_sha 고정)과 Analysis Version에 대한 분석 결과가 `completed` 또는 `completed_with_limitations` 상태로 이미 데이터베이스에 존재하면, 비동기 Job을 새로 생성하지 않고 즉시 기존 `analysis_id`와 함께 완료 상태(`is_cached: true`, `job_id: null`)를 반환한다.
+  - **실행 중 작업 연결**: 동일한 분석이 이미 `queued` 혹은 `running` 상태로 실행 중인 경우, 중복 작업을 생성하지 않고 기존 작업 식별자(`job_id`) 및 연결 정보(`is_cached: false`, `analysis_id: null`)를 반환하여 클라이언트가 Polling하도록 유도한다.
 - **Request Path Parameters**:
   - `repositoryId` (UUID) : 대상 레포지토리 식별자
 - **Response Body**:
-  ```json
-  {
-    "analysis_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-    "status": "queued",
-    "is_cached": false,
-    "requested_at": "2026-06-22T15:00:00Z"
-  }
-  ```
-  *※ status 값: `queued`, `running`, `completed`, `completed_with_limitations`, `failed`*
+  - *신규 비동기 분석 작업 생성 또는 기존 실행 중 작업 연결 시 (is_cached: false)*:
+    ```json
+    {
+      "job_id": "8fa25d64-5717-4562-b3fc-2c963f66af23",
+      "analysis_id": null,
+      "status": "queued",
+      "is_cached": false,
+      "requested_at": "2026-06-22T15:00:00Z"
+    }
+    ```
+  - *기존 완료 분석 재사용 시 (is_cached: true)*:
+    ```json
+    {
+      "job_id": null,
+      "analysis_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+      "status": "completed",
+      "is_cached": true,
+      "requested_at": "2026-06-22T15:00:00Z"
+    }
+    ```
+  *※ status 값: `queued`, `running`, `completed`, `completed_with_limitations`*
 
 ### 5.2 2차 Analysis 상태 조회
 
 - **Method**: `GET`
-- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis/status`
+- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis/status` (예시 경로 초안) `[확인 필요]`
 - **권한**: GUEST
-- **설명**: 2차 Analysis Agent 작업의 현재 실행 단계를 조회한다.
+- **설명**: `job_id`를 기반으로 2차 Analysis Agent 작업의 현재 실행 단계를 조회한다. (실행 작업 식별자와 완료 결과 식별자 분리)
 - **Request Path Parameters**:
   - `repositoryId` (UUID) : 대상 레포지토리 식별자
+- **Request Query Parameters**:
+  - `jobId` (UUID) : 조회할 비동기 작업 식별자
 - **Response Body**:
-  ```json
-  {
-    "analysis_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-    "status": "running",
-    "error_message": null,
-    "updated_at": "2026-06-22T15:01:23Z"
-  }
-  ```
-  *※ status 값: `queued`, `running`, `completed`, `completed_with_limitations`, `failed`*
+  - *비동기 작업 진행 중인 경우*:
+    ```json
+    {
+      "job_id": "8fa25d64-5717-4562-b3fc-2c963f66af23",
+      "analysis_id": null,
+      "status": "running",
+      "error_message": null,
+      "updated_at": "2026-06-22T15:01:23Z"
+    }
+    ```
+  - *비동기 작업이 완료된 경우*:
+    ```json
+    {
+      "job_id": "8fa25d64-5717-4562-b3fc-2c963f66af23",
+      "analysis_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+      "status": "completed",
+      "error_message": null,
+      "updated_at": "2026-06-22T15:02:00Z"
+    }
+    ```
+  *※ status 값: `queued`, `running`, `completed`, `completed_with_limitations`, `failed`* (실패 시 `error_message`에 내용 기록, `analysis_id`는 null)
 
 ### 5.3 2차 Analysis 구조화 결과 조회
 
 - **Method**: `GET`
-- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis`
+- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis` (예시 경로 초안) `[확인 필요]`
 - **권한**: GUEST
 - **설명**: 분석 완료된 2차 Analysis Agent의 구조화 JSON 결과를 조회한다. (한국어 단일 텍스트 구조)
 - **Request Path Parameters**:
@@ -93,12 +119,12 @@
 - **Response Body**: `RepositoryAnalysisResponse` (아래 DTO 명세 참조)
 - **Error Response**:
   - `404 Not Found` : 분석 결과가 아직 생성되지 않았거나 실패한 경우
-  - `409 Conflict` : 분석 작업이 현재 `running` 상태여서 완료 결과가 없는 경우
+  - `409 Conflict` : 분석 작업이 현재 `running` 또는 `queued` 상태여서 완료 결과가 없는 경우
 
 ### 5.4 2차 Analysis 렌더러 보고서 조회
 
 - **Method**: `GET`
-- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis/report`
+- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis/report` (예시 경로 초안) `[확인 필요]`
 - **권한**: GUEST
 - **설명**: 구조화 분석 결과를 기반으로 Markdown Renderer가 생성한 11대 섹션 기술 분석 보고서를 조회한다. 타 언어(영어 등) 요청 시 번역 및 렌더링된 보고서를 반환한다.
 - **Request Path Parameters**:
@@ -129,11 +155,13 @@
 | `analysisId` | string(UUID) | false | 분석 결과 고유 식별자 |
 | `repositoryId` | string(UUID) | false | 레포지토리 식별자 |
 | `snapshotId` | string(UUID) | false | 분석 대상 스냅샷 식별자 |
-| `status` | string | false | 분석 등급 (`completed`, `completed_with_limitations`, `failed`) |
+| `analysisVersion` | string | false | 분석 버전 식별자 (예: `analysis-v2`) |
+| `status` | string | false | 분석 성공 등급 (`completed`, `completed_with_limitations`만 허용) |
 | `agentType` | string | true | 대표 Agent 유형 후보 (`MCP`, `Skill`, `Eval`, `ToolUse` 등) |
 | `techStackSummary` | object | false | 기술 스택 요약 |
 | `areaFindings` | AreaFindingDto[] | false | 8대 공통 영역별 정적 분석 findings 리스트 |
 | `evidenceRefs` | EvidenceRefDto[] | false | AreaFinding이 근거로 연결한 실제 코드 참조 명세 리스트 |
+| `reportSections` | ReportSectionDto[] | false | 11대 보고서 구조화 섹션 리스트 (Markdown Renderer의 기초 데이터) |
 | `analysisLimitations` | object | false | 분석 제한 사실 및 한계 |
 | `analysisCompletedAt` | string(datetime) | false | 분석 완료 시각 |
 
@@ -158,7 +186,7 @@
 
 ### EvidenceRefDto
 
-AI 분석 스펙 및 DB 물리 컬럼과 완전 동기화된 위치 정보 및 발췌/해시 필드를 포함한다.
+AI 분석 스펙 및 DB 물리 컬럼과 완전 동기화된 위치 정보 및 발췌/해시 필드를 포함한다. (10개 필드 고정 계약)
 
 ```json
 {
@@ -172,6 +200,21 @@ AI 분석 스펙 및 DB 물리 컬럼과 완전 동기화된 위치 정보 및 �
   "lineEnd": 28,
   "contentExcerpt": "async def trigger_analysis(...):",
   "contentHash": "sha256:d8a2..."
+}
+```
+
+### ReportSectionDto
+
+Report Synthesizer가 생성하고 Markdown Renderer로 전달되는 보고서의 구조화된 개별 섹션 데이터 규격이다.
+
+```json
+{
+  "sectionId": 1,
+  "sectionName": "핵심 요약과 추천 독자",
+  "status": "confirmed",
+  "title": "1. 핵심 요약과 추천 독자",
+  "bodyMarkdown": "프로젝트 개요 및 추천 분석 대상 개발자에 대한 서술...",
+  "mermaidDiagram": null
 }
 ```
 

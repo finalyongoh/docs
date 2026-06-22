@@ -337,11 +337,32 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
-  /api/repositories/{repositoryId}/analysis:
+  /api/v1/repositories/{repositoryId}/analysis:
+    post:
+      tags: [Analysis]
+      summary: 2차 Analysis 상세 분석 요청
+      description: |
+        비동기로 상세 기술 분석 작업을 요청한다.
+        기존에 완료된 동일 버전의 분석 결과가 있으면 재사용하며, 진행 중인 작업이 있으면 기존 작업에 연결한다.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RepositoryId'
+      responses:
+        '202':
+          description: 분석 요청 접수
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisTriggerResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
     get:
       tags: [Analysis]
-      summary: 2차 Analysis 조회
-      description: 저장된 Analysis 결과를 조회하며, 요청 시 새 Analysis를 생성하지 않는다.
+      summary: 2차 Analysis 구조화 결과 조회
+      description: 분석 완료된 2차 Analysis 구조화 JSON 결과를 조회한다. (한국어 단일 텍스트 구조)
       security: []
       parameters:
         - $ref: '#/components/parameters/RepositoryId'
@@ -350,20 +371,9 @@ paths:
           required: false
           schema:
             type: string
-        - name: snapshotId
-          in: query
-          required: false
-          schema:
-            type: string
-        - name: lang
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [ko, en]
       responses:
         '200':
-          description: Analysis 결과
+          description: Analysis 구조화 결과
           content:
             application/json:
               schema:
@@ -373,7 +383,7 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
-  /api/repositories/{repositoryId}/analysis/status:
+  /api/v1/repositories/{repositoryId}/analysis/status:
     get:
       tags: [Analysis]
       summary: 2차 Analysis 상태 조회
@@ -387,6 +397,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AnalysisStatusResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/repositories/{repositoryId}/analysis/report:
+    get:
+      tags: [Analysis]
+      summary: 2차 Analysis 렌더러 보고서 조회
+      description: 구조화 결과를 렌더링한 11대 섹션 Markdown 보고서를 조회한다. 다국어 번역을 지원한다.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/RepositoryId'
+        - name: lang
+          in: query
+          required: false
+          schema:
+            type: string
+            default: ko
+      responses:
+        '200':
+          description: 렌더링된 Markdown 기술 보고서
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisReportResponse'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -1088,7 +1122,7 @@ components:
       enum: [completed, insufficient_context, failed]
     AnalysisStatus:
       type: string
-      enum: [not_requested, queued, running, completed, insufficient_evidence, uncertain_classification, failed, reanalysis_needed]
+      enum: [queued, running, completed, completed_with_limitations, failed]
     TrendBucketType:
       type: string
       enum: [trending, active, new, popular, community]
@@ -1320,9 +1354,61 @@ components:
         stale:
           type: boolean
 
+    AnalysisTriggerResponse:
+      type: object
+      required: [status, isCached, requestedAt]
+      properties:
+        analysisId:
+          type: string
+          nullable: true
+        jobId:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/AnalysisStatus'
+        isCached:
+          type: boolean
+        requestedAt:
+          type: string
+          format: date-time
+
+    AnalysisStatusResponse:
+      type: object
+      required: [jobId, status, updatedAt]
+      properties:
+        analysisId:
+          type: string
+          nullable: true
+        jobId:
+          type: string
+        status:
+          $ref: '#/components/schemas/AnalysisStatus'
+        errorMessage:
+          type: string
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+
+    AnalysisReportResponse:
+      type: object
+      required: [analysisId, lang, title, bodyMarkdown, generatedAt]
+      properties:
+        analysisId:
+          type: string
+        lang:
+          type: string
+        title:
+          type: string
+        bodyMarkdown:
+          type: string
+        generatedAt:
+          type: string
+          format: date-time
+
     RepositoryAnalysisResponse:
       type: object
-      required: [analysisId, repositoryId, snapshotId, status, claims, evidenceSignals, riskSignals, stale]
+      required: [analysisId, repositoryId, snapshotId, analysisVersion, status, techStackSummary, areaFindings, evidenceRefs, reportSections, analysisLimitations, analysisCompletedAt]
       properties:
         analysisId:
           type: string
@@ -1330,94 +1416,154 @@ components:
           type: string
         snapshotId:
           type: string
-        status:
-          $ref: '#/components/schemas/AnalysisStatus'
-        statusReason:
+        analysisVersion:
           type: string
-          nullable: true
+        status:
+          type: string
+          enum: [completed, completed_with_limitations]
         agentType:
           $ref: '#/components/schemas/AgentType'
-        techStackSummary:
-          $ref: '#/components/schemas/LocalizedText'
-        claims:
-          type: array
-          items:
-            $ref: '#/components/schemas/AnalysisClaimDto'
-        evidenceSignals:
-          type: array
-          items:
-            $ref: '#/components/schemas/EvidenceSignalDto'
-        riskSignals:
-          type: array
-          items:
-            $ref: '#/components/schemas/RiskSignalDto'
-        followUpGuide:
-          $ref: '#/components/schemas/LocalizedText'
-        analysisStartedAt:
-          type: string
-          format: date-time
           nullable: true
+        techStackSummary:
+          type: object
+          required: [primaryLanguage, frameworks, dependencies]
+          properties:
+            primaryLanguage:
+              type: string
+              nullable: true
+            frameworks:
+              type: array
+              items:
+                type: string
+            dependencies:
+              type: array
+              items:
+                type: string
+        areaFindings:
+          type: array
+          items:
+            $ref: '#/components/schemas/AreaFindingDto'
+        evidenceRefs:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceRefDto'
+        reportSections:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportSectionDto'
+        analysisLimitations:
+          $ref: '#/components/schemas/AnalysisLimitationsDto'
         analysisCompletedAt:
           type: string
           format: date-time
           nullable: true
-        stale:
-          type: boolean
 
-    AnalysisClaimDto:
+    AreaFindingDto:
       type: object
+      required: [areaId, areaName, status, summary, findings, limitations, unresolvedQuestions]
       properties:
-        claimId:
+        areaId:
           type: string
-        claimText:
-          $ref: '#/components/schemas/LocalizedText'
-        claimType:
+        areaName:
           type: string
-          nullable: true
-        confidence:
-          type: number
-          nullable: true
-        evidenceStatus:
+        status:
           type: string
-          nullable: true
-
-    EvidenceSignalDto:
-      type: object
-      properties:
-        evidenceId:
-          type: string
-        signalType:
-          type: string
-        path:
-          type: string
-          nullable: true
+          enum: [confirmed, partially_confirmed, unconfirmed, not_applicable]
         summary:
-          $ref: '#/components/schemas/LocalizedText'
-        confidence:
-          type: number
-          nullable: true
-        relatedClaimIds:
+          type: string
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/FindingDto'
+        limitations:
+          type: array
+          items:
+            type: string
+        unresolvedQuestions:
           type: array
           items:
             type: string
 
-    RiskSignalDto:
+    FindingDto:
       type: object
+      required: [content, type, evidenceRefs]
       properties:
-        riskId:
+        content:
           type: string
-        riskType:
+        type:
           type: string
-        severity:
+          enum: [fact, inference]
+        evidenceRefs:
+          type: array
+          items:
+            type: string
+
+    EvidenceRefDto:
+      type: object
+      required: [id, sourceType, path, symbol, description, chunkId, lineStart, lineEnd, contentExcerpt, contentHash]
+      properties:
+        id:
           type: string
-          enum: [Critical, Major, Minor, Suggestion]
-        summary:
-          $ref: '#/components/schemas/LocalizedText'
-        evidencePath:
+        sourceType:
+          type: string
+          enum: [code, doc, config, other]
+        path:
+          type: string
+        symbol:
           type: string
           nullable: true
-        confidence:
-          type: number
+        description:
+          type: string
+        chunkId:
+          type: string
+          nullable: true
+        lineStart:
+          type: integer
+          nullable: true
+        lineEnd:
+          type: integer
+          nullable: true
+        contentExcerpt:
+          type: string
+          nullable: true
+        contentHash:
+          type: string
+          nullable: true
+
+    AnalysisLimitationsDto:
+      type: object
+      required: [missingInputs, truncatedInputs, notes]
+      properties:
+        missingInputs:
+          type: array
+          items:
+            type: string
+        truncatedInputs:
+          type: array
+          items:
+            type: string
+        notes:
+          type: array
+          items:
+            type: string
+
+    ReportSectionDto:
+      type: object
+      required: [sectionId, sectionName, status, title, bodyMarkdown]
+      properties:
+        sectionId:
+          type: integer
+        sectionName:
+          type: string
+        status:
+          type: string
+          enum: [confirmed, partially_confirmed, unconfirmed, not_applicable]
+        title:
+          type: string
+        bodyMarkdown:
+          type: string
+        mermaidDiagram:
+          type: string
           nullable: true
 
     TrendBucketResponse:

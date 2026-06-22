@@ -1,8 +1,8 @@
 # AgentHub DB 물리 스키마 초안
 
-> 상태: 목표 설계  
+> 상태: 목표 설계 후보안 [확인 필요]  
 > 기준 문서: `시스템정의서.md`, `요구사항정의서.md`, `유즈케이스.md`, `시스템설계서.md`, `AI_ANALYSIS_SPEC.md`  
-> 전제: PostgreSQL 채택 가정 물리 스키마 초안.  
+> 전제: PostgreSQL 채택 가정 물리 스키마 초안 [확인 필요].  
 > 원칙: 2차 Analysis Agent의 개편된 기술 분석 파이프라인 데이터 구조(SourceChunk, Content Index, Embedding, 비동기 Job, 언어별 보고서, 사용자 요청 이력)를 반영하고 기존 Claim 중심 테이블을 deprecated로 정의하여 일관성을 맞춘다.
 
 ---
@@ -33,6 +33,11 @@
 - **deprecated 후보**: 전체 분석 흐름이 8대 공통 영역(`AreaFinding`) 및 11대 섹션 보고서 생성으로 개편되었으므로, 구조화 결과 본체는 `repository_analyses.result_json` 내부 구조로 통합 관리하는 것을 기본으로 한다.
 - **보조 검증 추적용**: 문서와 코드의 불일치 탐지, 분석 신뢰성 보조를 위한 Claim-Evidence 추적 기능이 명시적으로 필요한 경우에 한해, 하위 호환성 유지 목적으로 데이터를 제한적으로 기록하며, 향후 완전 스키마 단순화 시 Drop 마이그레이션 대상 검토 후보로 지정한다.
 - **위치 정보 일치**: `evidence_signals`가 보조 추적용으로 남을 경우에도, AI 분석 스펙 문서에서 정의한 위치 정보(`chunk_id`, `line_start`, `line_end`, `content_excerpt`, `content_hash`) 컬럼을 포함시켜 일관성을 맞춘다.
+
+### 2.5 Embedding 외부 저장소 연계 및 생명주기 [확인 필요]
+- **개념적 Embedding 저장소 연계**: `source_chunks` 테이블의 개별 Chunk에 대한 Embedding 벡터 데이터(예: 1536차원 등)는 별도의 외부 벡터 저장소(예: Pinecone) 또는 pgvector 인덱스(도입 여부 및 마이그레이션 방식은 `[확인 필요]`)에 저장·인덱싱되며, 물리적으로 `chunk_id`를 매핑 키로 참조하여 하이브리드 검색의 후보 Chunk 탐색을 수행한다.
+- **인덱싱 생명주기**: 새 인덱스가 빌드 중(`BUILDING` 상태)인 동안에는 기존 `COMPLETED` 상태의 사용 가능한 인덱스를 유지하여 검색 서비스를 계속 제공한다.
+- **임의 종합 점수제 금지**: 검색 순위나 스코어는 후보 탐색의 참고 정보로만 사용되며, 최종 Chunk 선택을 위해 다차원 검색 결과를 가중치로 합산하는 임의의 종합 점수제는 적용하지 않는다.
 
 ---
 
@@ -94,7 +99,28 @@
 
 ---
 
-## 5. 분석 관련 테이블 물리 컬럼 정의 (목표 설계)
+## 5. 분석 관련 테이블 물리 컬럼 정의 (목표 설계 후보안) [확인 필요]
+
+### 5.0 repository_snapshots (기존 컬럼 보완 및 [확인 필요])
+
+| 컬럼명 | 타입 | Null | 기본값 | 설명 | 비고 |
+|---|---|---|---|---|---|
+| snapshot_id | uuid | N | gen_random_uuid() | 스냅샷 PK | |
+| repository_id | uuid | N | | 레포지토리 FK | repositories |
+| commit_sha | varchar(40) | N | | 수집 및 분석 시점의 고정 commit SHA | [확인 필요] |
+| stars | integer | N | 0 | 스타 수 | |
+| forks | integer | N | 0 | 포크 수 | |
+| open_issues | integer | N | 0 | 오픈 이슈 수 | |
+| watchers | integer | N | 0 | 와쳐 수 | |
+| commits_30d | integer | Y | | 최근 30일 커밋 수 | |
+| releases_count | integer | Y | | 릴리즈 수 | |
+| latest_release_tag | varchar(255) | Y | | 최신 릴리즈 태그 | |
+| latest_release_published_at | timestamptz | Y | | 최신 릴리즈 게시일 | |
+| pushed_at | timestamptz | Y | | 최종 푸시 시간 | |
+| github_updated_at | timestamptz | Y | | 깃허브 업데이트 시간 | |
+| captured_at | timestamptz | N | now() | 수집 시간 | |
+| created_at | timestamptz | N | now() | 생성 시간 | |
+
 
 ### 5.1 source_chunks (신규)
 
@@ -120,7 +146,7 @@
 | embedding_model | varchar(100) | N | | Embedding 생성 모델 | |
 | embedding_dimension | integer | N | | Vector 차원 수 | |
 | index_version | varchar(50) | N | | 인덱스 구조 버전 | |
-| status | varchar(30) | N | 'PENDING' | 인덱스 빌드 상태 | PENDING, COMPLETED, FAILED |
+| status | varchar(30) | N | 'PENDING' | 인덱스 빌드 상태 | PENDING, BUILDING, COMPLETED, FAILED |
 | error_message | text | Y | | 인덱싱 실패 사유 | |
 | created_at | timestamptz | N | now() | 생성 시각 | |
 | updated_at | timestamptz | N | now() | 수정 시각 | |
@@ -144,15 +170,18 @@
 | analysis_id | uuid | N | gen_random_uuid() | 분석 PK | |
 | repository_id | uuid | N | | 레포지토리 FK | repositories |
 | snapshot_id | uuid | N | | 스냅샷 FK | repository_snapshots |
-| status | varchar(40) | N | | 분석 성공 등급 | completed, completed_with_limitations, failed |
+| analysis_version | varchar(50) | N | | 분석 버전 식별자 (예: analysis-v2) | 중복 및 버전별 재사용 계약 매핑 |
+| status | varchar(40) | N | | 분석 성공 등급 | completed, completed_with_limitations |
 | agent_type | varchar(30) | N | 'Unknown' | 대표 Agent 유형 | MCP, Skill, Eval, ToolUse, Framework, Other, Unknown |
-| result_json | jsonb | N | | 8대 영역 구조화 JSON 결과 | AreaFindings, EvidenceRefs 포함 (LocalizedText 제거) |
+| result_json | jsonb | N | | 8대 영역 구조화 JSON 결과 | AreaFindings, EvidenceRefs, ReportSections 포함 (LocalizedText 제거) |
 | model_name | varchar(120) | Y | | 분석 모델 정보 | |
 | prompt_version | varchar(80) | Y | | 프롬프트 템플릿 버전 | |
+| analysis_completed_at | timestamptz | Y | | 분석이 실제 완료된 일시 | |
 | created_at | timestamptz | N | now() | 생성 시각 | |
 | updated_at | timestamptz | N | now() | 수정 시각 | |
 
-*※ `status` 값 범위는 `chk_repository_analyses_status` 제약에 의해 completed, completed_with_limitations, failed 3가지로 제한된다.*
+*※ `status` 값 범위는 `chk_repository_analyses_status` 제약에 의해 completed, completed_with_limitations 2가지로 제한되며, failed인 경우 repository_analyses에 레코드를 저장하지 않고 analysis_jobs 테이블에 status='FAILED'로만 기록한다.*
+*※ 동일한 (repository_id, snapshot_id, analysis_version)에 대해 고유한 분석 결과만 저장된다.*
 
 ### 5.5 user_analysis_requests (신규)
 
@@ -228,12 +257,13 @@ AI 분석 스펙 문서에서 요구하는 Evidence(Chunk, 라인, 원문 위치
 ### 7.1 신규 Index
 - `idx_chunks_snapshot`: `source_chunks (snapshot_id)`
 - `idx_chunks_path`: `source_chunks (file_path)`
-- `idx_indices_version`: `content_indices (snapshot_id, chunking_version, embedding_model)`
+- `idx_indices_version`: `content_indices (snapshot_id, chunking_version, embedding_model, embedding_dimension)`
 - `idx_jobs_status`: `analysis_jobs (status, created_at)`
-- `idx_analyses_snapshot`: `repository_analyses (repository_id, snapshot_id)`
+- `idx_analyses_snapshot_version`: `repository_analyses (repository_id, snapshot_id, analysis_version)`
 - `idx_requests_user`: `user_analysis_requests (user_id, requested_at DESC)`
 - `idx_reports_analysis_lang`: `analysis_reports (analysis_id, lang)`
 
 ### 7.2 Unique 제약
-- `uq_content_indices_key`: `content_indices (snapshot_id, chunking_version, embedding_model, index_version)`
+- `uq_content_indices_key`: `content_indices (snapshot_id, chunking_version, embedding_model, embedding_dimension, index_version)`
+- `uq_repository_analyses_key`: `repository_analyses (repository_id, snapshot_id, analysis_version)`
 - `uq_analysis_reports_key`: `analysis_reports (analysis_id, lang)`

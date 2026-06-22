@@ -21,7 +21,7 @@
 2. **Summary와 Analysis의 책임 분리**:
    - **1차 Summary Service**: README와 메타데이터 중심의 개요 요약 및 임시 연관성 힌트 제공. 배치/Job/Worker에 의해 비동기로 사전 생성 및 갱신된다.
    - **2차 Analysis Agent**: 정적 소스 코드 분석을 통한 8개 공통 영역 분석 및 11개 섹션 사용자 보고서 생성. 사용자 요청에 의해 비동기로 실행된다.
-3. **구조화 결과와 Markdown 렌더러 분리**: 분석 핵심 데이터를 구조화된 JSON(`AreaFinding`, `EvidenceRef` 등)으로 관리하고, Markdown 보고서는 이 구조화 결과를 기반으로 Renderer를 통해 번역 및 생성한다.
+3. **구조화 결과와 Markdown 렌더러 분리**: 분석 핵심 데이터를 구조화된 JSON(`AreaFinding`, `EvidenceRef`, `ReportSection` 등)으로 관리하고, Markdown 보고서는 이 구조화 결과를 기반으로 Renderer를 통해 번역 및 생성한다.
 
 ---
 
@@ -29,29 +29,30 @@
 
 ### 2.1 전체 실행 흐름
 
-Analysis Agent는 사용자가 레포지토리 상세 화면에서 분석을 요청할 때 비동기로 실행된다. Spring Backend는 분석 요청을 접수하고 데이터베이스에 실행 상태(Analysis Job)를 생성한 뒤, AgentTrace 분석 API를 비동기로 호출한다.
+Analysis Agent는 사용자가 상세 화면에서 분석을 요청할 때 비동기로 실행된다. Spring Backend는 분석 요청을 접수하고 데이터베이스에 실행 상태(Analysis Job)를 생성한 뒤, AgentTrace 분석 API를 비동기로 호출한다.
 
 분석 흐름은 다음 단계로 구성된다:
 
 ```text
 사용자 Analysis 요청
 → 기존 완료 결과 또는 실행 중 작업 확인 (재사용 / 중복 작업 연결)
-→ Analysis 작업 접수 및 Job 생성 (상태: running)
+→ Analysis 작업 접수 및 Job 생성 (초기 상태: queued)
 → Snapshot 및 commit_sha 확인
 → 기존 인덱스 확인 (snapshot_id, commit_sha, config_version 일치 여부)
 → 필요 시 Repository 콘텐츠 수집 (Gitingest 등)
+→ 규칙 기반 전처리 (경로, 파일명, 일반 구조 규칙에 따른 초기 영역 배정)
 → 의미 단위 SourceChunk 생성 (코드, 문서, 설정 등)
 → Embedding 및 하이브리드 검색 인덱스 구축 (Lazy / On-demand)
-→ 공통 8개 영역 분석 계획 (Planner)
-→ Repository별 추가 질문 및 검색어 생성
+→ Planner의 초기 영역 보정 및 Repository별 추가 분석 영역 생성
+→ Planner의 Repository별 추가 질문 및 검색어 생성
 → 하이브리드 검색 (벡터, 경로, 심볼, 키워드) 및 Chunk 확장 탐색 (import, 호출 관계)
 → 3개 의미 묶음 기반 분석 수행 (LLM 분석 실행 묶음)
 → 영역별 구조화된 AreaFinding 생성 (EvidenceRef 연결)
 → Quality Gate 검증 (Warning / Critical Error 구분)
 → 문제 영역 감지 시 Targeted Repair 실행 (최대 2회)
-→ Report Synthesis (AreaFinding 통합 및 11개 섹션 배치)
+→ Report Synthesis (Report Synthesizer가 11대 섹션 구조화 ReportSection 리스트 생성)
 → Mermaid 다이어그램 생성 및 문법 검증
-→ Markdown Renderer를 통한 언어별 보고서 생성
+→ Markdown Renderer를 통한 언어별 최종 Markdown 보고서 생성
 → 구조화 결과 및 언어별 보고서 DB 저장
 → Spring Backend에 작업 완료 알림 및 상태 변경 (completed / completed_with_limitations)
 ```
@@ -66,14 +67,15 @@ flowchart TD
     CheckRunning --> |예| ConnectJob[기존 실행 작업에 연결 및 Job ID 반환]
     ConnectJob --> Polling[Spring Backend가 상태 Polling 조회]
     
-    CheckRunning --> |아니오| CreateJob[Analysis Job 생성 status=running]
+    CheckRunning --> |아니오| CreateJob[Analysis Job 생성 status=queued]
     CreateJob --> TriggerAPI[AgentTrace Analysis API 호출]
     
     TriggerAPI --> FetchContent[Repository 콘텐츠 수집 commit_sha 기준]
-    FetchContent --> Preprocess[SourceChunk 생성 의미 단위 분할]
+    FetchContent --> RulePreprocess[규칙 기반 전처리 파일 초기 영역 분류]
+    RulePreprocess --> Preprocess[SourceChunk 생성 의미 단위 분할]
     Preprocess --> Indexing[Embedding & 검색 인덱스 Lazy 구축]
     
-    Indexing --> Plan[8개 영역 분석 계획 & 추가 질문 생성]
+    Indexing --> Plan[Planner 보정: 추가 분석 영역 및 추가 질문 생성]
     Plan --> HybridSearch[하이브리드 검색 및 Chunk 확장 탐색]
     
     HybridSearch --> BatchAnalysis[3개 의미 묶음 분석 실행]
@@ -83,7 +85,7 @@ flowchart TD
     QualityGate --> |오류 감지| TargetedRepair[Targeted Repair 최대 2회]
     TargetedRepair --> QualityGate
     
-    QualityGate --> |검증 통과| Synthesize[Report Synthesis 11개 섹션 배치]
+    QualityGate --> |검증 통과| Synthesize[Report Synthesizer: ReportSection 리스트 생성]
     Synthesize --> MermaidGen[Mermaid 생성 및 검증]
     MermaidGen --> Render[Markdown Renderer 언어별 보고서 생성]
     
@@ -105,7 +107,7 @@ flowchart TD
 | **목적** | 레포지토리 개요와 목적을 빠르게 이해할 수 있는 요약 생성 | 정적 파일/디렉토리/설정 신호 분석을 통한 기술 분석 보고서 생성 및 설계 재사용 가이드 제공 |
 | **실행 방식** | `RepositoryBatchJob`에 의해 비동기(배치)로 사전 생성 및 저장. 사용자 조회 API는 즉시 반환 | 사용자 분석 요청 시 `AgentTrace Analysis API`를 통해 비동기로 실행 및 Polling 조회 |
 | **주요 입력** | metadata, README, topics, primary language, shallow file tree | Snapshot(commit_sha 고정), Gitingest 콘텐츠, 설정 파일(package.json, pyproject.toml 등), 1차 요약 결과(배경 참고용) |
-| **주요 출력** | `repository_summaries` | 공통 분석 결과(구조화 JSON `AreaFinding`, `EvidenceRef`), `analysis_reports`(언어별 Markdown 보고서) |
+| **주요 출력** | `repository_summaries` | 공통 분석 결과(구조화 JSON `AreaFinding`, `EvidenceRef`, `ReportSection`), `analysis_reports`(언어별 Markdown 보고서) |
 | **사용자 가치** | “이 레포가 대략 어떤 프로젝트인가” 신속 파악 | “이 레포의 아키텍처와 코드가 실제로 어떻게 동작하고, 내 프로젝트에 어떻게 적용할 수 있는가” 상세 이해 |
 | **분석 한계** | 코드 본문을 정밀 분석하지 않음 | 정적 분석 기반의 추론과 보고서 생성으로 제한 (런타임 동작 보장 안 함) |
 
@@ -319,9 +321,20 @@ Analysis Agent는 **정적 소스 코드 및 설정 분석 에이전트**이다.
 - **콘텐츠 확보**: 지정된 `commit_sha`를 기준으로 Gitingest 등을 통해 레포지토리 소스 코드를 획득한다.
 - **데이터 보관 정책**: 획득한 전체 코드 원문은 분석 수행을 위한 임시 컨텍스트로만 사용하며, 장기 보관하지 않는다. 데이터베이스에는 `source_chunks`, 파일/심볼 메타데이터, content hash, embedding 인덱스 정보만을 보관한다.
 
-### 6.4 SourceChunk 분할 및 인덱싱
+### 6.4 파일 분류 프로세스 및 Planner의 역할
 
-#### 6.4.1 의미 단위 SourceChunk 생성
+#### 6.4.1 3단계 파일 분류 흐름
+분석 시작 시 파일 분류는 Planner가 처음부터 모든 파일을 자유롭게 분류하는 것이 아니라 다음 단계를 거쳐 수행된다.
+1. **규칙 기반 전처리**: 파일 경로, 파일명 패턴, 일반 폴더 구조 규칙에 따라 수집된 파일과 Chunk의 초기 영역 배정 분류를 자동 완료한다.
+2. **Planner 보정**: Planner 노드는 이 초기 분류 결과를 입력받아 잘못 배정된 파일/Chunk를 올바른 영역으로 이동시키고, 누락된 영역을 탐색하여 추가한다. Planner는 고정된 8대 공통 영역을 임의로 병합하거나 제거할 수 없다.
+3. **추가 속성 생성**: 보정이 완료되면 Planner는 해당 Repository의 기술 특성을 분석하여 **Repository 고유의 추가 분석 영역**을 동적으로 생성하고, 영역별 추가 질문 및 하이브리드 검색어를 생성한다.
+
+#### 6.4.2 Planner의 추가 생성 규칙
+Planner는 공통 8개 분석 영역을 준수하면서도, 대상 프로젝트의 컴포넌트 특이성을 반영하여 **레포지토리 고유의 추가 영역**을 동적으로 정의하고 생성하여 검색 범위에 반영할 수 있다.
+
+### 6.5 SourceChunk 분할 및 인덱싱
+
+#### 6.5.1 의미 단위 SourceChunk 생성
 Gitingest 전체 소스 코드를 임의의 바이트 단위로 자르지 않고, 구문 및 문서 구조를 파악하여 **의미 단위(Semantic Chunk)**로 분할한다.
 - **제외 대상**: `.git`, `node_modules`, vendor, dist, build, coverage, generated, cache, lock 파일, 바이너리, 이미지, 대용량 데이터 파일 등은 수집 및 분할 대상에서 기본 제외한다.
 - **코드**: 클래스, 함수, 메서드 단위로 분할하여 독립적인 기능적 맥락 유지.
@@ -330,13 +343,15 @@ Gitingest 전체 소스 코드를 임의의 바이트 단위로 자르지 않고
 - **작은 파일**: 파일 전체를 하나의 Chunk로 유지.
 - **구문 분석 실패 시**: 줄(Line) 또는 문단 단위의 fallback 분할 적용.
 
-#### 6.4.2 Lazy / On-demand 인덱싱
-1. **인덱스 생성 시점**: 모든 레포지토리에 대해 미리 인덱스를 만들지 않고, 사용자가 2차 분석을 요청했을 때 필요한 인덱스를 생성하는 Lazy 방식을 기본으로 한다.
-2. **동시 요청 처리**: 동일한 Snapshot에 대한 분석 요청이 동시에 여러 번 수집될 경우, 인덱싱 작업을 단일화하여 공유하며 완료된 인덱스만 검색에 사용한다.
-3. **인덱스 고유 식별**: 인덱스는 `snapshot_id`/`commit_sha`, `chunking_version`, `embedding_model`, `embedding_dimension`, `index_version` 조합으로 캐싱 및 식별된다.
-4. **실패 처리**: Embedding 생성 실패 시 최대 3회 재시도하며, 모두 실패할 경우 Keyword fallback을 적용하지 않고 분석 실패(`failed`)로 처리한다. Embedding 인덱스는 정상 분석의 필수 조건이다.
+#### 6.5.2 Lazy / On-demand 인덱싱 및 생명주기
+1. **인덱스 생성 시점**: 모든 레포지토리에 대해 미리 인덱스를 만들지 않고, 사용자가 2차 분석을 요청했을 때 필요한 인덱스를 생성하는 Lazy 방식을 기본으로 한다. Spring Batch 기반 선행 인덱싱 및 세밀한 Analysis fingerprint 자동화는 후속 확장 과제로 연기한다.
+2. **인덱스 빌드 상태**: 인덱싱 상태는 `PENDING`(대기), `BUILDING`(생성 중), `COMPLETED`(완료), `FAILED`(실패) 단계로 제어 및 추적된다.
+3. **인덱스 생명주기 제어**: 새로운 인덱스를 재빌드(On-demand)하는 동안, 새로운 인덱스 빌드가 완료되어 `COMPLETED` 상태가 되기 전까지는 기존에 존재하는 최신 사용 가능 인덱스(`COMPLETED`)를 그대로 유지하고 검색에 사용한다.
+4. **동시 요청 처리**: 동일한 Snapshot에 대한 인덱싱 요청이 동시에 여러 번 수집될 경우, 작업 빌드를 단일화하여 공유한다.
+5. **인덱스 고유 식별**: 인덱스는 `snapshot_id`/`commit_sha`, `chunking_version`, `embedding_model`, `embedding_dimension`, `index_version` 5가지 조합으로 캐싱 및 식별된다.
+6. **실패 처리**: Embedding 생성 실패 시 최대 3회 재시도하며, 모두 실패할 경우 Keyword fallback을 적용하지 않고 분석 실패(`failed`)로 처리한다. Embedding 인덱스는 정상 분석의 필수 조건이다.
 
-### 6.5 공통 분석 영역 (8대 영역)
+### 6.6 공통 분석 영역 (8대 영역)
 
 모든 Repository 분석 시 다음 8가지 공통 분석 영역을 반드시 확인하고 보고서 작성의 기초 데이터로 활용한다.
 1. **프로젝트 목적과 주요 기능**: 해결하려는 문제와 핵심 기능 목록.
@@ -347,16 +362,6 @@ Gitingest 전체 소스 코드를 임의의 바이트 단위로 자르지 않고
 6. **상태·메모리·데이터 저장**: 대화 히스토리 관리, RAG 벡터 스토어, DB 영속화.
 7. **설정·실행·배포 방법**: 의존성 명세(pip, npm 등), 환경 설정, 배포 설정.
 8. **예제·테스트·확장 지점**: 동작을 확인할 수 있는 예제 파일, 단위 테스트, 커스텀 확장 예시.
-
-Planner는 8개 영역을 제거하거나 병합하지 않고 고정으로 관리한다. 해당 영역이 존재하지 않는 경우 영역을 삭제하지 않고 `해당 없음` 상태로 기록한다.
-
-### 6.6 Planner의 역할 및 질문 생성
-
-분석 시작 단계에서 **Planner 노드**는 다음 역할을 수행한다.
-- 수집된 파일 트리와 메타데이터를 기반으로 각 파일 및 Chunk를 8대 공통 영역에 최초 배정하고 오분류를 보정한다. Planner는 공통 영역을 제거하거나 합칠 수 없다.
-- Repository 구조를 참고하여, 공통 영역별로 탐색에 활용할 **Repository 고유의 추가 질문**과 **하이브리드 검색어**를 동적 생성한다.
-  - *예 (Tool 연동 영역): "Tool 클래스가 상속받는 베이스 클래스는 어디에 정의되어 있는가?", "커스텀 Tool은 어떤 메서드를 구현해야 하는가?"*
-  - *예 (실행 흐름 영역): "어떤 API 라우터를 통해 사용자의 메시지가 LLM 에이전트로 도달하는가?"*
 
 ### 6.7 영역별 공통 분석 질문
 
@@ -382,7 +387,8 @@ Planner는 8개 영역을 제거하거나 병합하지 않고 고정으로 관�
 
 벡터 의미 검색(Vector Semantic Search)에만 의존하지 않고, 다차원 검색을 결합한다.
 - **검색 기법**: (1) 경로 및 파일명 패턴 대조, (2) 클래스/함수/설정 키 명칭 기준의 심볼 검색, (3) 키워드 검색, (4) 벡터 의미 검색.
-- **코드 연결 추적**: Planner가 생성한 질문별로 필요한 근거 유형을 명시하고, 발견된 핵심 Chunk에서 호출하는 외부 심볼이나 파일 연결 관계(Imports, Call graph, 설정 키, 심볼 참조)를 따라 검색 범위를 능동적으로 확장한다.
+- **검색 순위의 성격**: 검색 결과의 순위나 유사도 스코어는 후보 Chunk를 찾기 위한 참고 정보로만 활용할 뿐이며, 최종 Chunk 선택을 위해 다차원 검색 결과를 가중치로 합산하는 임의의 종합 점수제는 도입하지 않는다.
+- **코드 연결 추적**: 질문 유형별로 필수로 요구되는 근거 파일 패턴 및 심볼 참조 흐름을 명시하고, 발견된 핵심 Chunk에서 호출하는 외부 심볼이나 파일 연결 관계(Imports, Call graph, 설정 키, 심볼 참조)를 따라 검색 범위를 능동적으로 확장한다.
 
 ### 6.10 입력 컨텍스트 관리
 
@@ -393,7 +399,7 @@ Planner는 8개 영역을 제거하거나 병합하지 않고 고정으로 관�
   1. 여러 영역에 중복 배정된 Chunk 제거
   2. 예제 코드, 테스트 코드, 보조 문서 Chunk의 컨텍스트 비중 축소
   3. 아키텍처 아웃라인, 진입점 파일, 핵심 Agent 구현 모듈, 필수 설정 파일만 남김
-  4. 컨텍스트 초과로 인해 제외된 파일과 분석 범위를 최종 보고서의 `limitations`에 기록하여 전체 분석 실패(failed)를 방지한다.
+  4. 컨텍스트 초과로 인해 제외된 파일과 분석 범위를 최종 보고서의 `limitations`에 기록하여 전체 분석 실패를 방지한다.
 
 ### 6.11 AreaFinding과 EvidenceRef 규격
 
@@ -429,7 +435,7 @@ Planner는 8개 영역을 제거하거나 병합하지 않고 고정으로 관�
 *※ findings 내 Finding 객체의 `type`은 반드시 `fact`(직접 확인된 사실) 또는 `inference`(합리적 추론) 중 하나여야 한다.*
 
 #### 6.11.2 `EvidenceRef` (근거 참조 규격)
-코드나 설정 파일의 정적 증거를 식별하기 위해 다음 규격을 사용한다. README나 문서 파일은 '보조 근거'로만 취급하며, 실제 구현 사실은 코드/설정/의존성 파일 내에 구체적 근거가 매핑되어야 한다.
+코드나 설정 파일의 정적 증거를 식별하기 위해 다음 10개 필드로 구성된 구조를 명세하며, 모든 연계 문서와 스키마는 이 필드 계약을 완전히 동기화하여 준수한다. README나 문서 파일은 '보조 근거'로만 취급하며, 실제 구현 사실은 코드/설정/의존성 파일 내에 구체적 근거가 매핑되어야 한다.
 ```json
 {
   "id": "ref-exec-01",
@@ -437,8 +443,11 @@ Planner는 8개 영역을 제거하거나 병합하지 않고 고정으로 관�
   "path": "src/agenttrace/api/analysis.py",
   "symbol": "trigger_analysis",
   "description": "FastAPI 백그라운드 태스크를 트리거하는 컨트롤러 진입점",
+  "chunk_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "line_start": 12,
+  "line_end": 28,
   "content_excerpt": "@router.post(\"\", status_code=status.HTTP_202_ACCEPTED)\nasync def trigger_analysis(...):",
-  "content_hash": "sha256:d8a2... [선택]"
+  "content_hash": "sha256:d8a2..."
 }
 ```
 *※ 추론(inference) 결과도 반드시 어떤 소스 코드 근거에서 도출되었는지 `EvidenceRef`를 연결한다.*
@@ -459,16 +468,34 @@ AreaFinding 간의 모순, 근거 누락, 혹은 JSON 구조 오류가 발생할
 3. 횟수 제한: 영역별 최대 2회까지 Targeted Repair를 반복하며, 2회 실패 시에도 해결되지 않은 정보는 '부분 확인' 또는 '확인 불가' 상태로 처리하고 limitations에 기록을 남긴 채 완료한다.
 ```
 
-### 6.13 Report Synthesis 및 11개 보고서 섹션
+### 6.13 Report Synthesis 및 11대 보고서 섹션
 
-Quality Gate를 최종적으로 통과한 구조화된 `AreaFinding` 목록과 `EvidenceRef`를 기반으로, **Report Synthesizer**가 개발자가 읽기 좋은 기술 분석 보고서를 작성하고, **Markdown Renderer**가 이를 Markdown 형식으로 렌더링한다. 
+#### 6.13.1 구조화된 ReportSection 리스트 생성
+1. **Report Synthesizer 노드**: 검증이 완료된 `AreaFinding` 및 `EvidenceRef` 정보를 주입받아, Markdown 텍스트를 직접 한 번에 생성하지 않고 구조화된 **`ReportSection`** 객체들의 배열을 결과로 도출한다.
+2. **Markdown Renderer**: Renderer 레이어는 이 구조화된 `ReportSection` 리스트 데이터를 입력받아 최종 사용자용 기술 분석 Markdown 보고서를 조립 및 생성한다.
 
+```json
+{
+  "report_sections": [
+    {
+      "section_id": 1,
+      "section_name": "핵심 요약과 추천 독자",
+      "status": "confirmed",
+      "title": "1. 핵심 요약과 추천 독자",
+      "body_markdown": "프로젝트 개요 및 추천 분석 대상 개발자에 대한 서술...",
+      "mermaid_diagram": null
+    }
+  ]
+}
+```
+
+#### 6.13.2 11대 고정 보고서 섹션
 최종 사용자 결과물은 **Repository 기술 분석 Markdown 보고서**이며, 정보의 부재 여부와 관계없이 반드시 **다음 11개 섹션을 고정 순서로 작성**해야 한다. 정보가 부족한 섹션은 삭제하지 않고 `[확인 불가]` 혹은 `[해당 없음]` 머리글을 달고 관련 설명을 덧붙인다.
 1. **핵심 요약과 추천 독자**: 프로젝트 요약, 이 프로젝트를 읽으면 특히 도움을 받을 수 있는 타겟 개발자 유형.
 2. **프로젝트가 해결하는 문제**: 해당 프로젝트가 해결하고자 한 기술적 문제나 비즈니스 니즈.
 3. **핵심 기능과 대표 사용 사례**: 레포지토리가 내세우는 핵심 기능과 코드 상의 호출 시나리오.
-4. **전체 동작 방식**: 사용자의 요청이나 입력이 들어와 처리되기까지의 End-to-End 데이터 흐름 (Mermaid 시퀀스/플로우 다이어그램 포함).
-5. **아키텍처와 주요 컴포넌트**: 모듈 구조, 컴포넌트 간 인터페이스 및 호출 구조.
+4. **전체 동작 방식**: 사용자의 요청이나 입력이 들어와 처리되기까지의 End-to-End 데이터 흐름 (Mermaid 시퀀스/플로우 다이어그램 필수 포함).
+5. **아키텍처와 주요 컴포넌트**: 모듈 구조, 컴포넌트 간 인터페이스 및 호출 구조 (Mermaid 아키텍처 다이어그램 필수 포함).
 6. **사용된 Agent 기술과 설계 패턴**: 사용된 LLM 모델, 프롬프팅 기술, Agent 루프 및 상태 머신 구조, 패턴 분석.
 7. **중요한 코드와 문서**: 이 프로젝트를 공부하기 시작할 때 가장 먼저 읽어야 할 핵심 파일 경로 리스트와 읽는 순서 추천 (중요한 코드와 문서의 추천 읽기 순서).
 8. **설치·실행·사용 방법**: 정적 코드에 기술된 실행 및 빌드 방법, 의존성 설치 안내.
@@ -476,14 +503,14 @@ Quality Gate를 최종적으로 통과한 구조화된 `AreaFinding` 목록과 `
 10. **주의사항과 분석 한계**: 분석 과정의 누락 정보, 정적 분석으로 확인되지 않은 런타임 제약사항, README와 코드의 상충 지점 명시 (문서와 코드의 불일치 탐지 시 여기에 기술).
 11. **다음 탐색 가이드**: 개발자가 추가 분석을 원할 때 던져볼 만한 핵심 질문들과 탐색 힌트.
 
-#### 6.13.1 Report Synthesizer의 제약 조건
+#### 6.13.3 Report Synthesizer의 제약 조건
 - **근거 우선 원칙**: AreaFinding과 EvidenceRef에 기록되지 않은 기술적 사실을 임의로 상상하거나 꾸며내어 작성(Hallucination)해서는 안 된다.
 - **코드 인용 최소화**: 보고서에 수십 줄 이상의 긴 코드 스니펫을 직접 붙여넣지 않는다. 대신 파일 경로, 클래스/함수명, 그리고 해당 역할에 대한 자연어 설명을 주로 제공하고, 코드 인용은 핵심 라인 1~5줄 이내로 극히 제한한다.
-- **Mermaid 생성**: 전체 동작 방식과 아키텍처 섹션의 Mermaid 다이어그램은 LLM이 직접 다이어그램 코드를 생성한다. 생성된 다이어그램 문법을 1회 검증하며, 문법 오류가 나면 1회 재생성을 시도한다. 재생성마저 실패할 경우 다이어그램만 제외하고 본문 보고서는 유지한다. 근거에서 확인되지 않은 컴포넌트 간 연결을 상상하여 그려서는 안 된다.
+- **Mermaid 생성**: 전체 동작 방식과 아키텍처 섹션의 Mermaid 다이어그램은 LLM이 직접 다이어그램 코드를 생성하여 `ReportSection`에 할당한다. 생성된 다이어그램 문법을 1회 검증하며, 문법 오류가 나면 1회 재생성을 시도한다. 재생성마저 실패할 경우 다이어그램만 제외하고 본문 보고서는 유지한다. 근거에서 확인되지 않은 컴포넌트 간 연결을 상상하여 그려서는 안 된다.
 
 ### 6.14 비동기 작업 및 결과 재사용
 
-- **결과 재사용**: 같은 Snapshot(commit_sha 고정)과 Analysis Version의 완료 결과가 이미 존재하면 캐시된 결과를 즉시 반환하여 재사용한다.
+- **결과 재사용**: 동일한 Snapshot(commit_sha 고정)과 Analysis Version(예: `analysis-v2`)의 완료 결과가 이미 데이터베이스에 존재하면 캐시된 결과를 즉시 반환하여 재사용한다.
 - **실행 중인 작업 연결**: 동일한 분석 작업이 이미 `queued` 혹은 `running` 상태로 실행 중이면, 중복 분석을 생성하지 않고 기존 작업의 식별자(Job ID)를 반환하여 연결한다.
 - **이력 분리**: 공통 분석 결과(`repository_analyses`)와 사용자 요청 이력(`user_analysis_requests`)을 별도 테이블로 분리 관리한다.
 - **내구성 및 병렬도**: FastAPI `BackgroundTasks`에만 의존하지 않고, 내구성 있는 작업 상태 저장소와 제한된 Worker 병렬도(Queue 기반 비동기 프로세스)를 목표 설계로 정의한다.
@@ -491,10 +518,11 @@ Quality Gate를 최종적으로 통과한 구조화된 `AreaFinding` 목록과 `
 
 ### 6.15 분석 상태
 
-최종 분석 결과의 주요 상태는 다음 세 가지이다. (기존의 insufficient_evidence, uncertain_classification은 최종 상태에서 폐기하며, 이들은 AreaFinding의 개별 상태로 강등 처리한다.)
+분석 에이전트 작업 실행 중의 실패나 임베딩 구축 실패 등 정상 분석 결과 생성이 불가능한 `failed` 상태인 경우, `repository_analyses` 결과 테이블에는 레코드를 저장하지 않고, `analysis_jobs` 테이블에만 `status = 'FAILED'` 상태와 에러 메시지를 기록한다.
+
+이에 따라 최종 분석 결과의 주요 성공 등급 상태는 다음 두 가지만 허용한다.
 - `completed`: 8대 영역의 핵심 기술 분석이 성공적으로 완료됨.
 - `completed_with_limitations`: 필수적인 분석은 이루어졌으나 일부 소스 코드 누락, 컨텍스트 제한 등에 의해 일부 영역이 '확인 불가' 또는 '해당 없음'으로 완료되어 한계가 명시됨.
-- `failed`: 분석 파이프라인의 물리적 시스템 에러 또는 embedding 생성 실패 등으로 보고서를 생성하지 못함.
 
 ---
 
@@ -517,13 +545,14 @@ LLM 및 분석 파이프라인이 출력하는 최종 구조화 데이터 Schema
     "tech_stack_summary",
     "area_findings",
     "evidence_refs",
+    "report_sections",
     "analysis_limitations"
   ],
   "properties": {
     "analysis_status": {
       "type": "string",
-      "enum": ["completed", "completed_with_limitations", "failed"],
-      "description": "최종 분석 등급 상태."
+      "enum": ["completed", "completed_with_limitations"],
+      "description": "최종 분석 결과 등급 상태."
     },
     "agent_type": {
       "type": ["string", "null"],
@@ -577,15 +606,44 @@ LLM 및 분석 파이프라인이 출력하는 최종 구조화 데이터 Schema
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "source_type", "path", "symbol", "description", "content_excerpt"],
+        "required": [
+          "id",
+          "source_type",
+          "path",
+          "symbol",
+          "description",
+          "chunk_id",
+          "line_start",
+          "line_end",
+          "content_excerpt",
+          "content_hash"
+        ],
         "properties": {
           "id": { "type": "string" },
           "source_type": { "type": "string", "enum": ["code", "doc", "config", "other"] },
           "path": { "type": "string" },
           "symbol": { "type": ["string", "null"] },
           "description": { "type": "string" },
+          "chunk_id": { "type": ["string", "null"] },
+          "line_start": { "type": ["integer", "null"] },
+          "line_end": { "type": ["integer", "null"] },
           "content_excerpt": { "type": ["string", "null"] },
           "content_hash": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "report_sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["section_id", "section_name", "status", "title", "body_markdown"],
+        "properties": {
+          "section_id": { "type": "integer" },
+          "section_name": { "type": "string" },
+          "status": { "type": "string", "enum": ["confirmed", "partially_confirmed", "unconfirmed", "not_applicable"] },
+          "title": { "type": "string" },
+          "body_markdown": { "type": "string" },
+          "mermaid_diagram": { "type": ["string", "null"] }
         }
       }
     },
@@ -616,7 +674,7 @@ LLM 및 분석 파이프라인이 출력하는 최종 구조화 데이터 Schema
     "snapshot_id": { "type": "string", "format": "uuid" },
     "status": {
       "type": "string",
-      "enum": ["completed", "completed_with_limitations", "failed"]
+      "enum": ["completed", "completed_with_limitations"]
     },
     "analysis_started_at": { "type": "string", "format": "date-time" },
     "analysis_completed_at": { "type": ["string", "null"], "format": "date-time" },
@@ -639,9 +697,9 @@ LLM 및 분석 파이프라인이 출력하는 최종 구조화 데이터 Schema
 ```text
 System:
 You are AgentHub analysis_planner.
-Your task is to assign repository files and chunks to the 8 fixed analysis areas.
-Do not merge or delete any of the 8 areas.
-Generate specific search questions and keywords for each area to guide hybrid search.
+Your task is to review the rule-based pre-assigned files and chunks, correct any errors, and output the final assignment for the 8 fixed areas.
+You may also dynamically create repository-specific analysis areas to capture unique architectural traits.
+Generate specific search questions and hybrid keywords for each area to guide hybrid search.
 Return JSON matching the AnalysisPlan schema only.
 ```
 
@@ -649,10 +707,10 @@ Return JSON matching the AnalysisPlan schema only.
 ```text
 System:
 You are AgentHub area_evaluator.
-Analyze the assigned repository areas based on the provided chunks.
-For each area, output a status (confirmed, partially_confirmed, unconfirmed, not_applicable), a summary, and findings.
+Analyze the pre-assigned repository areas based on the provided chunks.
+For each area, output status (confirmed, partially_confirmed, unconfirmed, not_applicable), summary, and findings.
 Each finding must be labeled 'fact' or 'inference' and linked to evidence IDs.
-Extract specific EvidenceRef objects containing exact file path, symbol, description, and short excerpt.
+Extract specific EvidenceRef objects containing exact file path, symbol, description, chunk_id, line_start, line_end, and content excerpt.
 Do not assume runtime performance or stability.
 Return JSON only.
 ```
@@ -661,10 +719,11 @@ Return JSON only.
 ```text
 System:
 You are AgentHub report_synthesizer.
-Synthesize the structured AreaFindings and EvidenceRefs into a technical report.
-Generate strict Korean Markdown with exactly 11 sections in order. Do not omit any section.
-If information is missing, prefix with [확인 불가] and state the limitation.
-Return markdown text only.
+Synthesize the structured AreaFindings and EvidenceRefs into structural report sections.
+Generate exactly 11 ReportSection objects in order. Do not skip any section.
+If information is missing, prefix the section status with unconfirmed/not_applicable and add brief notes.
+Identify specific file reading recommendations and Mermaid diagram structure (without hallucinating component connections).
+Return JSON matching the ReportSections schema only.
 ```
 
 ---
@@ -678,8 +737,7 @@ Return markdown text only.
 
 ### 9.2 Analysis 표시
 - `queued` / `running`: Polling 로딩 표시.
-- `completed` / `completed_with_limitations`: 11대 섹션 보고서, Mermaid, 근거 뷰 활성화. `completed_with_limitations`인 경우 분석 한계를 경고 배너로 함께 노출.
-- `failed`: 에러 원인 및 재분석 버튼 노출.
+- `completed` / `completed_with_limitations`: 기술 보고서, Mermaid, 근거 뷰 활성화. `completed_with_limitations`인 경우 분석 한계를 경고 배너로 함께 노출.
 
 ---
 

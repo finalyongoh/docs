@@ -1,5 +1,5 @@
--- AgentHub PostgreSQL DDL 초안
--- 상태: 초안이며 검토 필요
+-- AgentHub PostgreSQL DDL 초안 (목표 설계 후보안) [확인 필요]
+-- 상태: 초안이며 검토 필요 [확인 필요]
 -- 전제: 기존 문서에서 DB가 최종 확정되지 않았으므로 PostgreSQL 채택 가정으로 작성한다.
 -- 주의: updated_at 자동 갱신 trigger는 MVP 초안에서 제외한다. 애플리케이션 계층 또는 후속 migration에서 처리한다.
 
@@ -134,6 +134,7 @@ CREATE TABLE repository_snapshots (
     snapshot_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     repository_id uuid NOT NULL REFERENCES repositories(repository_id) ON DELETE CASCADE,
     collection_job_id uuid REFERENCES collection_jobs(job_id) ON DELETE SET NULL,
+    commit_sha varchar(40) NOT NULL, -- 수집 및 분석 시점의 고정 commit SHA [확인 필요]
     stars integer NOT NULL DEFAULT 0,
     forks integer NOT NULL DEFAULT 0,
     open_issues integer NOT NULL DEFAULT 0,
@@ -232,8 +233,8 @@ CREATE TABLE content_indices (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
 
-    CONSTRAINT uq_content_indices_key UNIQUE (snapshot_id, chunking_version, embedding_model, index_version),
-    CONSTRAINT chk_content_indices_status CHECK (status IN ('PENDING', 'COMPLETED', 'FAILED'))
+    CONSTRAINT uq_content_indices_key UNIQUE (snapshot_id, chunking_version, embedding_model, embedding_dimension, index_version),
+    CONSTRAINT chk_content_indices_status CHECK (status IN ('PENDING', 'BUILDING', 'COMPLETED', 'FAILED'))
 );
 
 -- =========================================================
@@ -256,16 +257,18 @@ CREATE TABLE repository_analyses (
     analysis_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     repository_id uuid NOT NULL REFERENCES repositories(repository_id) ON DELETE CASCADE,
     snapshot_id uuid NOT NULL REFERENCES repository_snapshots(snapshot_id) ON DELETE CASCADE,
+    analysis_version varchar(50) NOT NULL, -- 분석 버전 식별자 (예: analysis-v2)
     status varchar(40) NOT NULL,
     agent_type varchar(30) NOT NULL DEFAULT 'Unknown',
     result_json jsonb NOT NULL,
     model_name varchar(120),
     prompt_version varchar(80),
+    analysis_completed_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
 
-    CONSTRAINT uq_repository_analyses_repo_snapshot UNIQUE (repository_id, snapshot_id),
-    CONSTRAINT chk_repository_analyses_status CHECK (status IN ('completed', 'completed_with_limitations', 'failed')),
+    CONSTRAINT uq_repository_analyses_key UNIQUE (repository_id, snapshot_id, analysis_version),
+    CONSTRAINT chk_repository_analyses_status CHECK (status IN ('completed', 'completed_with_limitations')),
     CONSTRAINT chk_repository_analyses_agent_type CHECK (agent_type IN (
         'MCP', 'Skill', 'Eval', 'ToolUse', 'Framework', 'Other', 'Unknown'
     ))
@@ -631,8 +634,11 @@ CREATE INDEX idx_analyses_repo_completed
 CREATE INDEX idx_analyses_status
     ON repository_analyses(status, created_at);
 
-CREATE INDEX idx_analyses_snapshot
-    ON repository_analyses(snapshot_id);
+CREATE INDEX idx_analyses_snapshot_version
+    ON repository_analyses(repository_id, snapshot_id, analysis_version);
+
+CREATE INDEX idx_indices_version
+    ON content_indices(snapshot_id, chunking_version, embedding_model, embedding_dimension);
 
 CREATE INDEX idx_analyses_agent_type
     ON repository_analyses(agent_type, status);
