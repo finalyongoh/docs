@@ -134,6 +134,7 @@
 | end_line | integer | Y | | 원본 파일 종료 라인 | 1-indexed, inclusive |
 | content_hash | varchar(64) | N | | Chunk 본문 SHA-256 해시 | |
 | chunk_type | varchar(30) | N | 'code' | Chunk 속성 | code, doc, config, other |
+| embedding | vector(1536) | Y | | Chunk 텍스트의 1536차원 Embedding 데이터 | pgvector 확장 사용 |
 | created_at | timestamptz | N | now() | 생성 시각 | |
 
 ### 5.2 content_indices (신규)
@@ -158,8 +159,12 @@
 | job_id | uuid | N | gen_random_uuid() | Job PK | |
 | repository_id | uuid | N | | 레포지토리 FK | repositories |
 | snapshot_id | uuid | N | | 스냅샷 FK | repository_snapshots |
+| analysis_version | varchar(50) | N | | 요청된 분석 버전 식별자 (예: analysis-v2) | |
+| analysis_id | uuid | Y | | 완료 후 생성된 분석 결과 FK | repository_analyses (Nullable) |
 | status | varchar(30) | N | 'QUEUED' | 진행 상태 | QUEUED, RUNNING, COMPLETED, FAILED |
 | error_message | text | Y | | 실행 실패 에러 로그 | |
+| started_at | timestamptz | Y | | 실제 작업 시작 시각 | Worker 기동 시 갱신 |
+| heartbeat_at | timestamptz | Y | | 최종 활성 신호 시각 | 30초마다 갱신 (5분 stale 판정) |
 | created_at | timestamptz | N | now() | 생성 시각 | |
 | updated_at | timestamptz | N | now() | 수정 시각 | |
 

@@ -46,29 +46,29 @@
 - **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis`
 - **권한**: USER
 - **설명**: 특정 레포지토리에 대한 2차 기술 분석을 비동기 작업으로 요청한다.
-  - **결과 재사용**: 동일한 Snapshot(commit_sha 고정)과 Analysis Version에 대한 분석 결과가 `completed` 또는 `completed_with_limitations` 상태로 이미 데이터베이스에 존재하면, 비동기 Job을 새로 생성하지 않고 즉시 기존 `analysis_id`와 함께 완료 상태(`is_cached: true`, `job_id: null`)를 반환한다.
-  - **실행 중 작업 연결**: 동일한 분석이 이미 `queued` 혹은 `running` 상태로 실행 중인 경우, 중복 작업을 생성하지 않고 기존 작업 식별자(`job_id`) 및 연결 정보(`is_cached: false`, `analysis_id: null`)를 반환하여 클라이언트가 Polling하도록 유도한다.
+  - **결과 재사용**: 동일한 Snapshot(commit_sha 고정)과 Analysis Version에 대한 분석 결과가 `completed` 또는 `completed_with_limitations` 상태로 이미 데이터베이스에 존재하면, 비동기 Job을 새로 생성하지 않고 즉시 기존 `analysisId`와 함께 완료 상태(`isCached: true`, `jobId: null`)를 반환한다.
+  - **실행 중 작업 연결**: 동일한 분석이 이미 `queued` 혹은 `running` 상태로 실행 중인 경우, 중복 작업을 생성하지 않고 기존 작업 식별자(`jobId`) 및 연결 정보(`isCached: false`, `analysisId: null`)를 반환하여 클라이언트가 Polling하도록 유도한다.
 - **Request Path Parameters**:
   - `repositoryId` (UUID) : 대상 레포지토리 식별자
 - **Response Body**:
-  - *신규 비동기 분석 작업 생성 또는 기존 실행 중 작업 연결 시 (is_cached: false)*:
+  - *신규 비동기 분석 작업 생성 또는 기존 실행 중 작업 연결 시 (isCached: false)*:
     ```json
     {
-      "job_id": "8fa25d64-5717-4562-b3fc-2c963f66af23",
-      "analysis_id": null,
+      "jobId": "8fa25d64-5717-4562-b3fc-2c963f66af23",
+      "analysisId": null,
       "status": "queued",
-      "is_cached": false,
-      "requested_at": "2026-06-22T15:00:00Z"
+      "isCached": false,
+      "requestedAt": "2026-06-22T15:00:00Z"
     }
     ```
-  - *기존 완료 분석 재사용 시 (is_cached: true)*:
+  - *기존 완료 분석 재사용 시 (isCached: true)*:
     ```json
     {
-      "job_id": null,
-      "analysis_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+      "jobId": null,
+      "analysisId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
       "status": "completed",
-      "is_cached": true,
-      "requested_at": "2026-06-22T15:00:00Z"
+      "isCached": true,
+      "requestedAt": "2026-06-22T15:00:00Z"
     }
     ```
   *※ status 값: `queued`, `running`, `completed`, `completed_with_limitations`*
@@ -78,7 +78,7 @@
 - **Method**: `GET`
 - **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis/status`
 - **권한**: GUEST
-- **설명**: `job_id`를 기반으로 2차 Analysis Agent 작업의 현재 실행 단계를 조회한다. (실행 작업 식별자와 완료 결과 식별자 분리)
+- **설명**: `jobId`를 기반으로 2차 Analysis Agent 작업의 현재 실행 단계를 조회한다. (실행 작업 식별자와 완료 결과 식별자 분리)
 - **Request Path Parameters**:
   - `repositoryId` (UUID) : 대상 레포지토리 식별자
 - **Request Query Parameters**:
@@ -87,24 +87,24 @@
   - *비동기 작업 진행 중인 경우*:
     ```json
     {
-      "job_id": "8fa25d64-5717-4562-b3fc-2c963f66af23",
-      "analysis_id": null,
+      "jobId": "8fa25d64-5717-4562-b3fc-2c963f66af23",
+      "analysisId": null,
       "status": "running",
-      "error_message": null,
-      "updated_at": "2026-06-22T15:01:23Z"
+      "errorMessage": null,
+      "updatedAt": "2026-06-22T15:01:23Z"
     }
     ```
   - *비동기 작업이 완료된 경우*:
     ```json
     {
-      "job_id": "8fa25d64-5717-4562-b3fc-2c963f66af23",
-      "analysis_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+      "jobId": "8fa25d64-5717-4562-b3fc-2c963f66af23",
+      "analysisId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
       "status": "completed",
-      "error_message": null,
-      "updated_at": "2026-06-22T15:02:00Z"
+      "errorMessage": null,
+      "updatedAt": "2026-06-22T15:02:00Z"
     }
     ```
-  *※ status 값: `queued`, `running`, `completed`, `completed_with_limitations`, `failed`* (실패 시 `error_message`에 내용 기록, `analysis_id`는 null)
+  *※ status 값: `queued`, `running`, `completed`, `completed_with_limitations`, `failed`* (실패 시 `errorMessage`에 내용 기록, `analysisId`는 null)
 
 ### 5.3 2차 Analysis 구조화 결과 조회
 

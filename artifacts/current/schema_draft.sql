@@ -5,6 +5,7 @@
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS vector;
 
 -- =========================================================
 -- 1. User / Auth
@@ -134,7 +135,7 @@ CREATE TABLE repository_snapshots (
     snapshot_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     repository_id uuid NOT NULL REFERENCES repositories(repository_id) ON DELETE CASCADE,
     collection_job_id uuid REFERENCES collection_jobs(job_id) ON DELETE SET NULL,
-    commit_sha varchar(40) NOT NULL, -- 수집 및 분석 시점의 고정 commit SHA [확인 필요]
+    commit_sha varchar(40) NOT NULL, -- 수집 및 분석 시점의 고정 commit SHA
     stars integer NOT NULL DEFAULT 0,
     forks integer NOT NULL DEFAULT 0,
     open_issues integer NOT NULL DEFAULT 0,
@@ -216,6 +217,7 @@ CREATE TABLE source_chunks (
     end_line integer,
     content_hash varchar(64) NOT NULL,
     chunk_type varchar(30) NOT NULL DEFAULT 'code',
+    embedding vector(1536), -- 의미 검색용 임베딩 벡터 데이터
     created_at timestamptz NOT NULL DEFAULT now(),
 
     CONSTRAINT chk_source_chunks_type CHECK (chunk_type IN ('code', 'doc', 'config', 'other'))
@@ -245,11 +247,16 @@ CREATE TABLE analysis_jobs (
     job_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     repository_id uuid NOT NULL REFERENCES repositories(repository_id) ON DELETE CASCADE,
     snapshot_id uuid NOT NULL REFERENCES repository_snapshots(snapshot_id) ON DELETE CASCADE,
+    analysis_version varchar(50) NOT NULL, -- 요청된 분석 버전 식별자 (예: analysis-v2)
+    analysis_id uuid, -- 완료 후 생성된 분석 결과 FK
     status varchar(30) NOT NULL DEFAULT 'QUEUED',
     error_message text,
+    started_at timestamptz, -- 실제 작업 시작 시각
+    heartbeat_at timestamptz, -- 최종 활성 신호 시각
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
 
+    CONSTRAINT fk_analysis_jobs_analysis_id FOREIGN KEY (analysis_id) REFERENCES repository_analyses(analysis_id) ON DELETE SET NULL,
     CONSTRAINT chk_analysis_jobs_status CHECK (status IN ('QUEUED', 'RUNNING', 'COMPLETED', 'FAILED'))
 );
 
@@ -639,6 +646,9 @@ CREATE INDEX idx_analyses_snapshot_version
 
 CREATE INDEX idx_indices_version
     ON content_indices(snapshot_id, chunking_version, embedding_model, embedding_dimension);
+
+CREATE INDEX idx_source_chunks_embedding
+    ON source_chunks USING hnsw (embedding vector_cosine_ops);
 
 CREATE INDEX idx_analyses_agent_type
     ON repository_analyses(agent_type, status);

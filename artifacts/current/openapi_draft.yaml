@@ -390,6 +390,13 @@ paths:
       security: []
       parameters:
         - $ref: '#/components/parameters/RepositoryId'
+        - name: jobId
+          in: query
+          required: true
+          description: 조회할 비동기 작업 식별자
+          schema:
+            type: string
+            format: uuid
       responses:
         '200':
           description: Analysis 상태
