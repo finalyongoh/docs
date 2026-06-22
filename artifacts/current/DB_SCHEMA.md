@@ -35,7 +35,7 @@
 - **위치 정보 일치**: `evidence_signals`가 보조 추적용으로 남을 경우에도, AI 분석 스펙 문서에서 정의한 위치 정보(`chunk_id`, `line_start`, `line_end`, `content_excerpt`, `content_hash`) 컬럼을 포함시켜 일관성을 맞춘다.
 
 ### 2.5 Embedding 외부 저장소 연계 및 생명주기
-- **개념적 Embedding 저장소 연계**: `source_chunks` 테이블의 개별 Chunk에 대한 Embedding 벡터 데이터(예: 1536차원 등)는 pgvector 인덱스(pgvector 도입 및 마이그레이션 구체화 정책은 `[결정 필요]`)에 저장·인덱싱되며, 물리적으로 `chunk_id`를 매핑 키로 참조하여 하이브리드 검색의 후보 Chunk 탐색을 수행한다.
+- **개념적 Embedding 저장소 연계**: `source_chunks` 테이블의 개별 Chunk에 대한 Embedding 벡터 데이터(예: 1536차원 등)는 pgvector 인덱스(pgvector 도입 및 물리 마이그레이션 정책은 PostgreSQL 표준 확장을 통해 수행한다)에 저장·인덱싱되며, 물리적으로 `chunk_id`를 매핑 키로 참조하여 하이브리드 검색의 후보 Chunk 탐색을 수행한다.
 - **인덱싱 생명주기**: 새 인덱스가 빌드 중(`BUILDING` 상태)인 동안에는 기존 `COMPLETED` 상태의 사용 가능한 인덱스를 유지하여 검색 서비스를 계속 제공한다.
 - **임의 종합 점수제 금지**: 검색 순위나 스코어는 후보 탐색의 참고 정보로만 사용되며, 최종 Chunk 선택을 위해 다차원 검색 결과를 가중치로 합산하는 임의의 종합 점수제는 적용하지 않는다.
 
