@@ -202,42 +202,100 @@ CREATE TABLE repository_summaries (
     CONSTRAINT chk_repository_summaries_status CHECK (status IN ('completed', 'insufficient_context', 'failed'))
 );
 
-CREATE TABLE repository_analyses (
-    analysis_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    repository_id uuid NOT NULL REFERENCES repositories(repository_id) ON DELETE CASCADE,
+-- =========================================================
+-- 4. Source Code Indexing (목표 설계 신규 반영)
+-- =========================================================
+
+CREATE TABLE source_chunks (
+    chunk_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     snapshot_id uuid NOT NULL REFERENCES repository_snapshots(snapshot_id) ON DELETE CASCADE,
-    status varchar(40) NOT NULL DEFAULT 'not_requested',
-    agent_type varchar(30) NOT NULL DEFAULT 'Unknown',
-    classification_confidence numeric(4,3),
-    tech_stack_summary jsonb,
-    follow_up_guide jsonb,
-    analysis_limitations jsonb,
-    model_name varchar(120),
-    prompt_version varchar(80),
-    analysis_started_at timestamptz,
-    analysis_completed_at timestamptz,
+    file_path text NOT NULL,
+    content text NOT NULL,
+    start_line integer,
+    end_line integer,
+    content_hash varchar(64) NOT NULL,
+    chunk_type varchar(30) NOT NULL DEFAULT 'code',
+    created_at timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT chk_source_chunks_type CHECK (chunk_type IN ('code', 'doc', 'config', 'other'))
+);
+
+CREATE TABLE content_indices (
+    index_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    snapshot_id uuid NOT NULL REFERENCES repository_snapshots(snapshot_id) ON DELETE CASCADE,
+    chunking_version varchar(50) NOT NULL,
+    embedding_model varchar(100) NOT NULL,
+    embedding_dimension integer NOT NULL,
+    index_version varchar(50) NOT NULL,
+    status varchar(30) NOT NULL DEFAULT 'PENDING',
     error_message text,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
 
+    CONSTRAINT uq_content_indices_key UNIQUE (snapshot_id, chunking_version, embedding_model, index_version),
+    CONSTRAINT chk_content_indices_status CHECK (status IN ('PENDING', 'COMPLETED', 'FAILED'))
+);
+
+-- =========================================================
+-- 5. Analysis & Job (목표 설계 개편 및 신규 반영)
+-- =========================================================
+
+CREATE TABLE analysis_jobs (
+    job_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    repository_id uuid NOT NULL REFERENCES repositories(repository_id) ON DELETE CASCADE,
+    snapshot_id uuid NOT NULL REFERENCES repository_snapshots(snapshot_id) ON DELETE CASCADE,
+    status varchar(30) NOT NULL DEFAULT 'QUEUED',
+    error_message text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT chk_analysis_jobs_status CHECK (status IN ('QUEUED', 'RUNNING', 'COMPLETED', 'FAILED'))
+);
+
+CREATE TABLE repository_analyses (
+    analysis_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    repository_id uuid NOT NULL REFERENCES repositories(repository_id) ON DELETE CASCADE,
+    snapshot_id uuid NOT NULL REFERENCES repository_snapshots(snapshot_id) ON DELETE CASCADE,
+    status varchar(40) NOT NULL,
+    agent_type varchar(30) NOT NULL DEFAULT 'Unknown',
+    result_json jsonb NOT NULL,
+    model_name varchar(120),
+    prompt_version varchar(80),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+
     CONSTRAINT uq_repository_analyses_repo_snapshot UNIQUE (repository_id, snapshot_id),
-    CONSTRAINT chk_repository_analyses_status CHECK (status IN (
-        'not_requested',
-        'queued',
-        'running',
-        'completed',
-        'insufficient_evidence',
-        'uncertain_classification',
-        'failed',
-        'reanalysis_needed'
-    )),
+    CONSTRAINT chk_repository_analyses_status CHECK (status IN ('completed', 'completed_with_limitations', 'failed')),
     CONSTRAINT chk_repository_analyses_agent_type CHECK (agent_type IN (
         'MCP', 'Skill', 'Eval', 'ToolUse', 'Framework', 'Other', 'Unknown'
-    )),
-    CONSTRAINT chk_repository_analyses_confidence CHECK (
-        classification_confidence IS NULL OR classification_confidence BETWEEN 0 AND 1
-    )
+    ))
 );
+
+CREATE TABLE user_analysis_requests (
+    request_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    repository_id uuid NOT NULL REFERENCES repositories(repository_id) ON DELETE CASCADE,
+    snapshot_id uuid NOT NULL REFERENCES repository_snapshots(snapshot_id) ON DELETE CASCADE,
+    analysis_id uuid REFERENCES repository_analyses(analysis_id) ON DELETE SET NULL,
+    requested_lang varchar(10) NOT NULL DEFAULT 'ko',
+    requested_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE analysis_reports (
+    report_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    analysis_id uuid NOT NULL REFERENCES repository_analyses(analysis_id) ON DELETE CASCADE,
+    lang varchar(10) NOT NULL,
+    title varchar(255) NOT NULL,
+    body_markdown text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT uq_analysis_reports_key UNIQUE (analysis_id, lang)
+);
+
+-- =========================================================
+-- 6. 기존 Claim 관련 테이블 (보조 추적 및 deprecated 후보)
+-- =========================================================
 
 CREATE TABLE analysis_claims (
     claim_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -262,6 +320,11 @@ CREATE TABLE evidence_signals (
     claim_id uuid REFERENCES analysis_claims(claim_id) ON DELETE SET NULL,
     signal_type varchar(80) NOT NULL,
     path text,
+    chunk_id uuid REFERENCES source_chunks(chunk_id) ON DELETE SET NULL,
+    line_start integer,
+    line_end integer,
+    content_excerpt text,
+    content_hash varchar(64),
     summary jsonb,
     confidence numeric(4,3),
     metadata jsonb,
