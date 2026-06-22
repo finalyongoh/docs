@@ -334,14 +334,32 @@ Planner는 공통 8개 분석 영역을 준수하면서도, 대상 프로젝트�
 
 ### 6.5 SourceChunk 분할 및 인덱싱
 
-#### 6.5.1 의미 단위 SourceChunk 생성
-수집된 전체 소스 코드를 임의의 바이트 단위로 자르지 않고, 구문 및 문서 구조를 파악하여 **의미 단위(Semantic Chunk)**로 분할한다.
-- **제외 대상**: `.git`, `node_modules`, vendor, dist, build, coverage, generated, cache, lock 파일, 바이너리, 이미지, 대용량 데이터 파일 등은 수집 및 분할 대상에서 기본 제외한다.
-- **코드**: 클래스, 함수, 메서드 단위로 분할하여 독립적인 기능적 맥락 유지.
-- **문서 (Markdown 등)**: 제목(Heading) 및 하위 섹션 단위로 분할.
-- **설정 파일 (pyproject.toml, package.json 등)**: 최상위 설정 섹션 블록 단위.
-- **작은 파일**: 파일 전체를 하나의 Chunk로 유지.
-- **구문 분석 실패 시**: 줄(Line) 또는 문단 단위의 fallback 분할 적용.
+#### 6.5.1 의미 단위 SourceChunk 생성 및 기술 명세
+수집된 전체 소스 코드를 임의의 바이트/글자 단위로 단순 분할하지 않고, 프로그래밍 언어의 구문(Syntax) 및 문서 구조를 파악하여 **의미 단위(Semantic Chunk)**로 정적 분할한다. 이는 분석 시 모듈의 기능적 맥락을 온전히 보존하기 위함이다.
+
+1. **제외 대상 필터링**:
+   - `.git`, `node_modules`, `vendor`, `dist`, `build`, `out`, `coverage`, `generated`, `cache`, `*.lock`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock` 파일, 바이너리, 이미지, 오디오/비디오, 대용량 정적 데이터(.json, .csv 등 50KB 초과 데이터 파일)는 수집 및 분할 대상에서 기본 제외한다.
+
+2. **소스 코드 언어별 AST 및 정적 파서 활용 규칙**:
+   - **Python**: 내장 `ast` 모듈을 사용하여 소스 코드를 파싱하고, `ast.ClassDef` 및 `ast.FunctionDef` 노드를 탐색한다. 각 노드의 `lineno`와 `end_lineno`를 추출하여 클래스 및 함수 단위의 라인 범위를 획득하고, 해당 범위의 텍스트를 독립된 Chunk로 생성한다.
+   - **JavaScript / TypeScript**: `esprima`, `acorn` 또는 `@typescript-eslint/parser` (혹은 프로젝트가 지원하는 경우 `tree-sitter` 바인딩)를 사용하여 Class, Function, Method, Interface 선언부의 시작 라인과 끝 라인을 파악하여 분할한다.
+   - **기타 소스 코드**: 구문 분석 실패 시 또는 AST 파서가 제공되지 않는 언어는 들여쓰기 기반 블록 구조 분석 또는 중괄호 `{}` 쌍 매칭 정적 알고리즘을 사용하며, 이마저 실패할 경우 **정규표현식 기반의 함수 정의 패턴**(`def `, `function `, `class ` 등)을 마커로 활용해 분할한다.
+
+3. **구조화 문서 및 설정 파일 분할 규칙**:
+   - **Markdown 문서**: 마크다운 헤더 태그(`#`, `##`, `###`)를 기준으로 섹션을 분할한다. 각 섹션은 헤더 타이틀을 포함하여 분할하되, 이전 상위 헤더의 맥락(예: 부모 헤더 제목)을 메타데이터로 Chunk에 함께 기입한다.
+   - **설정 파일 (YAML, TOML, JSON, XML 등)**: 파일 크기가 500자 이하일 경우 파일 전체를 단일 Chunk로 보존한다. 크기가 초과하는 경우 YAML/TOML/JSON 파서를 통해 로드한 후, 최상위 Key 또는 Section 블록 단위로 분할하여 개별 텍스트로 직렬화한다.
+
+4. **Chunk 크기 임계치 및 Fallback**:
+   - **Target Size**: 단일 Chunk의 표준 크기는 1,000자 ~ 3,000자(약 300 ~ 1,000 토큰)를 권장한다.
+   - **대용량 블록 처리**: 단일 클래스나 함수가 극도로 길어 8,000자(약 2,500 토큰)를 초과하는 경우, 내부 메서드 단위로 재귀 분할하거나, 100라인 단위로 슬라이싱 분할하되 분할된 하위 Chunk의 선두에 파일 선언부 및 Import 문을 컨텍스트 정보로 복제하여 삽입한다.
+   - **Fallback 분할**: 구문 분석 실패 혹은 무구조 텍스트 파일의 경우, 줄(Line) 수 기준 100라인(혹은 빈 줄(Double Newline) 단위)으로 슬라이싱하고 10라인의 중첩(Overlap) 구간을 두어 분할한다.
+
+5. **SourceChunk 메타데이터 및 고유 식별**:
+   - 생성된 각 Chunk는 데이터베이스(`source_chunks` 테이블)에 적재될 때 다음 메타데이터를 반드시 유지해야 한다.
+     - `chunk_id`: `SHA-256(file_path + ":" + str(line_start) + ":" + str(line_end) + ":" + content_hash)` 형식의 고유 식별자 생성.
+     - `path`: 레포지토리 루트 기준 상대 파일 경로.
+     - `line_start` / `line_end`: 원본 파일에서의 1-indexed 기준 시작/종료 라인 번호.
+     - `symbol`: 해당 Chunk가 대표하는 클래스/함수명 (해당 시).
 
 #### 6.5.2 Lazy / On-demand 인덱싱 및 생명주기
 1. **인덱스 생성 시점**: 모든 레포지토리에 대해 미리 인덱스를 만들지 않고, 사용자가 2차 분석을 요청했을 때 필요한 인덱스를 생성하는 Lazy 방식을 기본으로 한다. Spring Batch 기반 선행 인덱싱 및 세밀한 Analysis fingerprint 자동화는 후속 확장 과제로 연기한다.
@@ -374,14 +392,75 @@ Planner는 공통 8개 분석 영역을 준수하면서도, 대상 프로젝트�
 - 학습하거나 재사용할 수 있는 설계는 무엇인가
 - 확인하지 못한 부분은 무엇인가
 
-### 6.8 분석 실행 묶음 (Batch Analysis)
+### 6.8 분석 실행 묶음 (Batch Analysis) 및 취합 스펙
 
 8개 결과 영역을 유지하되, LLM 호출 횟수와 비용을 줄이기 위해 관련성 높은 영역들을 그룹핑하여 묶음 분석을 수행한다.
-1. **프로젝트 이해 묶음**: 영역 1(프로젝트 목적과 주요 기능) + 영역 8(예제·테스트·확장 지점)
-2. **핵심 내부 구조 묶음**: 영역 2(진입점과 핵심 실행 흐름) + 영역 3(아키텍처와 모듈 관계) + 영역 4(Agent·LLM 핵심 로직) + 영역 5(Tool·외부 서비스 연동) + 영역 6(상태·메모리·데이터 저장)
-3. **실행과 적용 묶음**: 영역 7(설정·실행·배포 방법)
 
-각 묶음 분석은 관련 Chunk들을 한 번에 읽고 분석을 수행하되, 결과물은 영역별 `AreaFinding` 구조로 명확히 분리하여 구조화 JSON으로 출력한다.
+#### 6.8.1 3대 분석 실행 묶음 구성 및 영역 식별자(area_id) 매핑
+1. **프로젝트 이해 묶음**:
+   - 영역 1: **프로젝트 목적과 주요 기능** (`project-purpose`)
+   - 영역 8: **예제·테스트·확장 지점** (`examples-and-tests`)
+2. **핵심 내부 구조 묶음**:
+   - 영역 2: **진입점과 핵심 실행 흐름** (`execution-flow`)
+   - 영역 3: **아키텍처와 모듈 관계** (`architecture-and-modules`)
+   - 영역 4: **Agent·LLM 핵심 로직** (`agent-and-llm`)
+   - 영역 5: **Tool·외부 서비스 연동** (`tools-and-integrations`)
+   - 영역 6: **상태·메모리·데이터 저장** (`state-and-storage`)
+3. **실행과 적용 묶음**:
+   - 영역 7: **설정·실행·배포 방법** (`configuration-and-deployment`)
+
+*참고*: Planner가 동적으로 추가한 고유 분석 영역(`dynamic_areas`)은 해당 동적 영역의 성격에 따라 가장 밀접한 묶음의 컨텍스트에 포함시켜 분석하거나 별도 독립 호출로 처리한다.
+
+#### 6.8.2 Batch Analysis LLM 출력 포맷
+각 묶음 분석은 관련 Chunk들을 입력 컨텍스트에 적재하여 1회의 LLM 호출로 분석하되, 응답은 다음 구조를 준수하는 단일 JSON 객체여야 한다.
+
+```json
+{
+  "area_findings": [
+    {
+      "area_id": "execution-flow",
+      "area_name": "진입점과 핵심 실행 흐름",
+      "status": "confirmed",
+      "summary": "...",
+      "findings": [
+        {
+          "content": "...",
+          "type": "fact",
+          "evidence_refs": ["ref-exec-01"]
+        }
+      ],
+      "limitations": [],
+      "unresolved_questions": []
+    }
+  ],
+  "evidence_refs": [
+    {
+      "id": "ref-exec-01",
+      "source_type": "code",
+      "path": "app/main.py",
+      "symbol": "app",
+      "description": "...",
+      "chunk_id": "chunk_sha256_xxx",
+      "line_start": 1,
+      "line_end": 15,
+      "content_excerpt": "...",
+      "content_hash": "..."
+    }
+  ]
+}
+```
+
+#### 6.8.3 Orchestrator 취합 및 병합(Consolidation) 메커니즘
+3개 Batch Analysis의 비동기 실행이 완료되면 Orchestrator는 각 결과를 취합하여 최종 `AnalysisResult` 스펙에 맞추어 하나의 통합 JSON 객체로 병합한다.
+
+1. **AreaFindings 병합**:
+   - 각 Batch에서 반환한 `area_findings` 리스트를 합쳐 총 8개 공통 영역(및 추가 동적 영역)의 `area_findings` 배열을 구성한다.
+   - 특정 영역의 분석 결과가 LLM 출력 누락 등의 이유로 누락된 경우, Orchestrator는 해당 `area_id`에 대해 `status = "unconfirmed"`, `summary = "분석 중 누락됨"`, `findings = []` 형태의 default 객체를 자동 삽입하여 API 규격을 보장한다.
+2. **EvidenceRefs 병합 및 중복 제거**:
+   - 각 Batch에서 생성된 `evidence_refs`들을 수집한다.
+   - 동일한 파일/Chunk가 여러 영역에서 중복 참조되어 중복된 `id` (또는 동일한 `chunk_id` / `path` 범위)가 발견될 경우, `id` 기준으로 중복을 제거한다.
+3. **최종 구조화 결과 생성**:
+   - 취합된 `area_findings`와 중복 제거된 `evidence_refs`를 바탕으로 최종 `AnalysisResult` 객체의 `area_findings` 및 `evidence_refs` 필드를 바인딩한다.
 
 ### 6.9 하이브리드 검색 및 확장 탐색
 
@@ -509,10 +588,57 @@ AreaFinding 간의 모순, 근거 누락, 혹은 JSON 구조 오류가 발생할
 10. **주의사항과 분석 한계**: 분석 과정의 누락 정보, 정적 분석으로 확인되지 않은 런타임 제약사항, README와 코드의 상충 지점 명시 (문서와 코드의 불일치 탐지 시 여기에 기술).
 11. **다음 탐색 가이드**: 개발자가 추가 분석을 원할 때 던져볼 만한 핵심 질문들과 탐색 힌트.
 
-#### 6.13.3 Report Synthesizer의 제약 조건
+#### 6.13.3 Report Synthesizer의 제약 조건 및 Mermaid 검증 구현 가이드라인
 - **근거 우선 원칙**: AreaFinding과 EvidenceRef에 기록되지 않은 기술적 사실을 임의로 상상하거나 꾸며내어 작성(Hallucination)해서는 안 된다.
 - **코드 인용 최소화**: 보고서에 수십 줄 이상의 긴 코드 스니펫을 직접 붙여넣지 않는다. 대신 파일 경로, 클래스/함수명, 그리고 해당 역할에 대한 자연어 설명을 주로 제공하고, 코드 인용은 핵심 라인 1~5줄 이내로 극히 제한한다.
-- **Mermaid 생성**: 전체 동작 방식과 아키텍처 섹션의 Mermaid 다이어그램은 LLM이 직접 다이어그램 코드를 생성하여 `ReportSection`에 할당한다. 생성된 다이어그램 문법을 1회 검증하며, 문법 오류가 나면 1회 재생성을 시도한다. 재생성마저 실패할 경우 다이어그램만 제외하고 본문 보고서는 유지한다. 근거에서 확인되지 않은 컴포넌트 간 연결을 상상하여 그려서는 안 된다.
+- **Mermaid 생성 및 1회 문법 정적 검증**:
+  전체 동작 방식과 아키텍처 섹션의 Mermaid 다이어그램은 LLM이 직접 다이어그램 코드를 생성하여 `ReportSection`에 할당한다. 백엔드 시스템은 LLM이 생성한 Mermaid 다이어그램의 문법적 오류를 방지하기 위해 다음 **Mermaid 정적 검증 규칙**을 구현하고 1회 검사한다.
+
+  1. **헤더 선언 검사**: 다이어그램 텍스트(주석 제외)는 반드시 `graph`, `flowchart`, `sequenceDiagram`, `classDiagram`, `stateDiagram-v2`, `erDiagram` 중 하나로 시작해야 한다.
+  2. **괄호/중괄호 매칭 정적 검사 (Bracket Balance)**: 노드 정의에 사용되는 모든 브래킷 쌍(`[ ]`, `( )`, `(( ))`, `[[ ]]`, `{ }`, `> }`, `{{ }}`)의 열림/닫힘 개수가 일치하는지 확인한다. 짝이 안 맞으면 문법 오류로 판단한다.
+  3. **연결선(Arrow) 유효성 검사**: 관계 연결에 쓰인 화살표 기호가 유효한 패턴(`-->`, `---`, `-.->`, `==>`, `->`, `-->|텍스트|`, `-. 텍스트 .->`)인지 확인하고, 불필요하게 늘어난 대시(`--->`, `====>`)가 포함된 경우 에러로 판정한다.
+  4. **노드 ID 내 특수기호/공백 예외**: 노드 이름에 공백이나 괄호 등 특수문자가 들어가는 경우, 반드시 쌍따옴표(`"Node Name"`)로 묶여 작성되었는지 체크하여 syntax error를 예방한다.
+
+  **[Python 구현 가이드라인 코드 예시]**:
+  ```python
+  import re
+
+  def validate_mermaid_syntax(mermaid_code: str) -> bool:
+      # 주석 제거 후 빈 줄 제외
+      lines = [
+          line.strip() 
+          for line in mermaid_code.strip().split("\n") 
+          if line.strip() and not line.strip().startswith("%%")
+      ]
+      if not lines:
+          return False
+      
+      # 1. 헤더 선언 검증
+      header = lines[0]
+      valid_headers = [
+          r"^graph\s+(TD|LR|TB|BT|RL)$",
+          r"^flowchart\s+(TD|LR|TB|BT|RL)$",
+          r"^sequenceDiagram$",
+          r"^classDiagram$",
+          r"^stateDiagram-v2$",
+          r"^erDiagram$"
+      ]
+      if not any(re.match(h, header, re.IGNORECASE) for h in valid_headers):
+          return False
+      
+      # 2. 개별 라인 정적 신택스 스캔
+      for line in lines[1:]:
+          # 비정상적인 긴 화살표(4개 이상의 대시/등호) 오탐 감지
+          if re.search(r"[-=]{4,}>", line):
+              return False
+          # 괄호 매칭 검사
+          for open_b, close_b in [("[", "]"), ("(", ")"), ("{", "}")]:
+              if line.count(open_b) != line.count(close_b):
+                  return False
+      return True
+  ```
+
+  - **재생성 Flow**: 문법 검증 결과 실패(`False`) 시, 시스템은 발생한 신택스 문제 피드백을 담아 LLM에 1회 재생성을 요청한다. 2회차 검증마저 실패할 경우 다이어그램 필드만 `null`로 치환하고 보고서 본문(`body_markdown`)만 유지하여 전반적인 분석의 연속성을 보존한다. 근거에서 확인되지 않은 컴포넌트 간 연결을 상상하여 그려서는 안 된다.
 
 ### 6.14 비동기 작업 및 결과 재사용
 
@@ -690,6 +816,77 @@ LLM 및 분석 파이프라인이 출력하는 최종 구조화 데이터 Schema
         { "$ref": "https://agenthub.local/schemas/analysis-result.schema.json" },
         { "type": "null" }
       ]
+    }
+  }
+}
+```
+
+### 7.3 AnalysisPlan (Planner 출력 스키마)
+
+분석의 첫 단계인 `analysis_planner` 노드가 출력하는 구조화 JSON Schema이다.
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agenthub.local/schemas/analysis-plan.schema.json",
+  "title": "AnalysisPlan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "corrected_assignments",
+    "dynamic_areas",
+    "hybrid_search_queries"
+  ],
+  "properties": {
+    "corrected_assignments": {
+      "type": "array",
+      "description": "파일 경로별 최종 분석 영역 매핑 결과.",
+      "items": {
+        "type": "object",
+        "required": ["file_path", "area_ids"],
+        "properties": {
+          "file_path": { "type": "string", "description": "분석 대상 소스 파일 경로" },
+          "area_ids": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "배정된 영역 ID (공통 8개 영역 ID 혹은 dynamic_areas에 정의된 영역 ID)"
+          }
+        }
+      }
+    },
+    "dynamic_areas": {
+      "type": "array",
+      "description": "레포지토리 특이성에 의해 동적으로 생성된 추가 분석 영역 목록.",
+      "items": {
+        "type": "object",
+        "required": ["area_id", "area_name", "description"],
+        "properties": {
+          "area_id": { "type": "string", "description": "동적 영역 식별자 (예: AREA_DYNAMIC_01)" },
+          "area_name": { "type": "string", "description": "동적 영역 이름" },
+          "description": { "type": "string", "description": "해당 영역의 분석 목적 및 대상 정의" }
+        }
+      }
+    },
+    "hybrid_search_queries": {
+      "type": "array",
+      "description": "영역별 하이브리드 검색 유도 질문 및 키워드 목록.",
+      "items": {
+        "type": "object",
+        "required": ["area_id", "search_questions", "keywords"],
+        "properties": {
+          "area_id": { "type": "string", "description": "해당 질문 및 키워드가 적용될 영역 ID" },
+          "search_questions": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "하이브리드 검색 시 LLM 및 벡터 검색에 사용될 자연어 질문 목록"
+          },
+          "keywords": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "키워드/Sparse 검색에 활용할 핵심 용어 및 코드 심볼 목록"
+          }
+        }
+      }
     }
   }
 }
