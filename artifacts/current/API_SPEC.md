@@ -40,203 +40,220 @@
 
 ## 5. Endpoint 상세 명세
 
-### 5.1 2차 Analysis 상세 분석 요청
+### 5.1 Endpoint
+
+- **Method**: `DELETE`
+- **Endpoint**: `/api/posts/{postId}`
+
+### 5.2 Endpoint
+
+- **Method**: `DELETE`
+- **Endpoint**: `/api/repositories/{repositoryId}/bookmark`
+
+### 5.3 Endpoint
+
+- **Method**: `DELETE`
+- **Endpoint**: `/api/repositories/{repositoryId}/discussions/{discussionId}`
+
+### 5.4 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/admin/github/sync-logs`
+
+### 5.5 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/bookmarks`
+
+### 5.6 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/images/{filename:.+}`
+
+### 5.7 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/notifications/unread-count`
+
+### 5.8 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/notifications`
+
+### 5.9 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/posts/{postId}/comments`
+
+### 5.10 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/posts/{postId}/like`
+
+### 5.11 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/posts`
+
+### 5.12 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/repositories/{repositoryId}/bookmark`
+
+### 5.13 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/repositories/{repositoryId}/discussions/{discussionId}/comments`
+
+### 5.14 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/repositories/{repositoryId}/discussions/{discussionId}/like`
+
+### 5.15 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/repositories/{repositoryId}/discussions`
+
+### 5.16 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/repositories/{repositoryId}`
+
+### 5.17 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/repositories`
+
+### 5.18 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/api/trend-reports`
+
+### 5.19 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/latest`
+
+### 5.20 Endpoint
+
+- **Method**: `GET`
+- **Endpoint**: `/me`
+
+### 5.21 Endpoint
+
+- **Method**: `PATCH`
+- **Endpoint**: `/me/password`
+
+### 5.22 Endpoint
 
 - **Method**: `POST`
-- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis`
-- **권한**: USER
-- **설명**: 특정 레포지토리에 대한 2차 기술 분석을 비동기 작업으로 요청한다.
-  - **결과 재사용**: 동일한 Snapshot(commit_sha 고정)과 Analysis Version에 대한 분석 결과가 `completed` 또는 `completed_with_limitations` 상태로 이미 데이터베이스에 존재하면, 비동기 Job을 새로 생성하지 않고 즉시 기존 `analysisId`와 함께 완료 상태(`isCached: true`, `jobId: null`)를 반환한다.
-  - **실행 중 작업 연결**: 동일한 분석이 이미 `queued` 혹은 `running` 상태로 실행 중인 경우, 중복 작업을 생성하지 않고 기존 작업 식별자(`jobId`) 및 연결 정보(`isCached: false`, `analysisId: null`)를 반환하여 클라이언트가 Polling하도록 유도한다.
-- **Request Path Parameters**:
-  - `repositoryId` (UUID) : 대상 레포지토리 식별자
-- **Response Body**:
-  - *신규 비동기 분석 작업 생성 또는 기존 실행 중 작업 연결 시 (isCached: false)*:
-    ```json
-    {
-      "jobId": "8fa25d64-5717-4562-b3fc-2c963f66af23",
-      "analysisId": null,
-      "status": "queued",
-      "isCached": false,
-      "requestedAt": "2026-06-22T15:00:00Z"
-    }
-    ```
-  - *기존 완료 분석 재사용 시 (isCached: true)*:
-    ```json
-    {
-      "jobId": null,
-      "analysisId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-      "status": "completed",
-      "isCached": true,
-      "requestedAt": "2026-06-22T15:00:00Z"
-    }
-    ```
-  *※ status 값: `queued`, `running`, `completed`, `completed_with_limitations`*
+- **Endpoint**: `/api/admin/github/sync-agent-repositories`
 
-### 5.2 2차 Analysis 상태 조회
+### 5.23 Endpoint
 
-- **Method**: `GET`
-- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis/status`
-- **권한**: GUEST
-- **설명**: `jobId`를 기반으로 2차 Analysis Agent 작업의 현재 실행 단계를 조회한다. (실행 작업 식별자와 완료 결과 식별자 분리)
-- **Request Path Parameters**:
-  - `repositoryId` (UUID) : 대상 레포지토리 식별자
-- **Request Query Parameters**:
-  - `jobId` (UUID) : 조회할 비동기 작업 식별자
-- **Response Body**:
-  - *비동기 작업 진행 중인 경우*:
-    ```json
-    {
-      "jobId": "8fa25d64-5717-4562-b3fc-2c963f66af23",
-      "analysisId": null,
-      "status": "running",
-      "errorMessage": null,
-      "updatedAt": "2026-06-22T15:01:23Z"
-    }
-    ```
-  - *비동기 작업이 완료된 경우*:
-    ```json
-    {
-      "jobId": "8fa25d64-5717-4562-b3fc-2c963f66af23",
-      "analysisId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-      "status": "completed",
-      "errorMessage": null,
-      "updatedAt": "2026-06-22T15:02:00Z"
-    }
-    ```
-  *※ status 값: `queued`, `running`, `completed`, `completed_with_limitations`, `failed`* (실패 시 `errorMessage`에 내용 기록, `analysisId`는 null)
+- **Method**: `POST`
+- **Endpoint**: `/api/notifications/read-all`
 
-### 5.3 2차 Analysis 구조화 결과 조회
+### 5.24 Endpoint
 
-- **Method**: `GET`
-- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis`
-- **권한**: GUEST
-- **설명**: 분석 완료된 2차 Analysis Agent의 구조화 JSON 결과를 조회한다. (한국어 단일 텍스트 구조)
-- **Request Path Parameters**:
-  - `repositoryId` (UUID) : 대상 레포지토리 식별자
-- **Request Query Parameters**:
-  - `analysisId` (UUID, optional) : 특정 분석 ID 지정 조회 시 사용
-- **Response Body**: `RepositoryAnalysisResponse` (아래 DTO 명세 참조)
-- **Error Response**:
-  - `404 Not Found` : 분석 결과가 아직 생성되지 않았거나 실패한 경우
-  - `409 Conflict` : 분석 작업이 현재 `running` 또는 `queued` 상태여서 완료 결과가 없는 경우
+- **Method**: `POST`
+- **Endpoint**: `/api/notifications/{notificationId}/read`
 
-### 5.4 2차 Analysis 렌더러 보고서 조회
+### 5.25 Endpoint
 
-- **Method**: `GET`
-- **Endpoint**: `/api/v1/repositories/{repositoryId}/analysis/report`
-- **권한**: GUEST
-- **설명**: 구조화 분석 결과를 기반으로 Markdown Renderer가 생성한 11대 섹션 기술 분석 보고서를 조회한다. 타 언어(영어 등) 요청 시 번역 및 렌더링된 보고서를 반환한다.
-- **Request Path Parameters**:
-  - `repositoryId` (UUID) : 대상 레포지토리 식별자
-- **Request Query Parameters**:
-  - `lang` (string, optional) : 보고서 언어 (기본값: `ko`, 지원: `ko`, `en` 등)
-- **Response Body**:
-  ```json
-  {
-    "analysis_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-    "lang": "ko",
-    "title": "AgentTrace 기술 분석 보고서",
-    "body_markdown": "# 1. 핵심 요약과 추천 독자\n...\n# 4. 전체 동작 방식\n```mermaid\n...\n```",
-    "generated_at": "2026-06-22T15:02:10Z"
-  }
-  ```
+- **Method**: `POST`
+- **Endpoint**: `/api/posts/{postId}/comments`
 
----
+### 5.26 Endpoint
 
-## 6. 주요 DTO 명세 (Analysis 관련 개편 및 동기화)
+- **Method**: `POST`
+- **Endpoint**: `/api/posts/{postId}/like`
 
-### RepositoryAnalysisResponse
+### 5.27 Endpoint
 
-2차 분석의 핵심 구조화 JSON 응답 데이터이다.
+- **Method**: `POST`
+- **Endpoint**: `/api/posts`
 
-| 필드명 | 타입 | Nullable | 설명 |
-|---|---|---|---|
-| `analysisId` | string(UUID) | false | 분석 결과 고유 식별자 |
-| `repositoryId` | string(UUID) | false | 레포지토리 식별자 |
-| `snapshotId` | string(UUID) | false | 분석 대상 스냅샷 식별자 |
-| `analysisVersion` | string | false | 분석 버전 식별자 (예: `analysis-v2`) |
-| `status` | string | false | 분석 성공 등급 (`completed`, `completed_with_limitations`만 허용) |
-| `agentType` | string | true | 대표 Agent 유형 후보 (`MCP`, `Skill`, `Eval`, `ToolUse` 등) |
-| `techStackSummary` | object | false | 기술 스택 요약 |
-| `areaFindings` | AreaFindingDto[] | false | 8대 공통 영역별 정적 분석 findings 리스트 |
-| `evidenceRefs` | EvidenceRefDto[] | false | AreaFinding이 근거로 연결한 실제 코드 참조 명세 리스트 |
-| `reportSections` | ReportSectionDto[] | false | 11대 보고서 구조화 섹션 리스트 (Markdown Renderer의 기초 데이터) |
-| `analysisLimitations` | object | false | 분석 제한 사실 및 한계 |
-| `analysisCompletedAt` | string(datetime) | false | 분석 완료 시각 |
+### 5.28 Endpoint
 
-### AreaFindingDto
-```json
-{
-  "areaId": "execution-flow",
-  "areaName": "진입점과 핵심 실행 흐름",
-  "status": "confirmed",
-  "summary": "FastAPI 엔드포인트를 통해 요청을 수신하고 실행 흐름을 통제합니다.",
-  "findings": [
-    {
-      "content": "trigger_analysis 엔드포인트에서 분석 요청을 비동기로 접수합니다.",
-      "type": "fact",
-      "evidenceRefs": ["ref-exec-01"]
-    }
-  ],
-  "limitations": [],
-  "unresolvedQuestions": []
-}
-```
+- **Method**: `POST`
+- **Endpoint**: `/api/reports`
 
-### EvidenceRefDto
+### 5.29 Endpoint
 
-AI 분석 스펙 및 DB 물리 컬럼과 완전 동기화된 위치 정보 및 발췌/해시 필드를 포함한다. (10개 필드 고정 계약)
+- **Method**: `POST`
+- **Endpoint**: `/api/repositories/{repositoryId}/analysis`
 
-```json
-{
-  "id": "ref-exec-01",
-  "sourceType": "code",
-  "path": "src/agenttrace/api/analysis.py",
-  "symbol": "trigger_analysis",
-  "description": "FastAPI 분석 요청을 수신하는 컨트롤러 함수",
-  "chunkId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "lineStart": 12,
-  "lineEnd": 28,
-  "contentExcerpt": "async def trigger_analysis(...):",
-  "contentHash": "sha256:d8a2..."
-}
-```
+### 5.30 Endpoint
 
-### ReportSectionDto
+- **Method**: `POST`
+- **Endpoint**: `/api/repositories/{repositoryId}/bookmark`
 
-Report Synthesizer가 생성하고 Markdown Renderer로 전달되는 보고서의 구조화된 개별 섹션 데이터 규격이다.
+### 5.31 Endpoint
 
-```json
-{
-  "sectionId": 1,
-  "sectionName": "핵심 요약과 추천 독자",
-  "status": "confirmed",
-  "title": "1. 핵심 요약과 추천 독자",
-  "bodyMarkdown": "프로젝트 개요 및 추천 분석 대상 개발자에 대한 서술...",
-  "mermaidDiagram": null
-}
-```
+- **Method**: `POST`
+- **Endpoint**: `/api/repositories/{repositoryId}/discussions/{discussionId}/comments`
 
----
+### 5.32 Endpoint
 
-## 7. 기타 기존 API 목록 (유지)
+- **Method**: `POST`
+- **Endpoint**: `/api/repositories/{repositoryId}/discussions/{discussionId}/like`
 
-- `GET /api/auth/github/login` (GUEST)
-- `GET /api/auth/github/callback` (GUEST)
-- `POST /api/auth/logout` (USER)
-- `GET /api/users/me` (USER)
-- `GET /api/repositories` (GUEST)
-- `GET /api/repositories/{repositoryId}` (GUEST)
-- `POST /api/repositories/compare` (GUEST)
-- `GET /api/explore/trends` (GUEST)
-- `GET /api/explore/reports` (GUEST)
-- `GET /api/explore/reports/{reportId}` (GUEST)
-- `GET /api/repositories/{repositoryId}/summary` (GUEST)
-- `POST /api/users/me/bookmarks` (USER)
-- `DELETE /api/users/me/bookmarks/{repositoryId}` (USER)
-- `GET /api/community/posts` (GUEST)
-- `POST /api/community/posts` (USER)
-- `POST /api/reports` (USER)
-- `PATCH /api/admin/reports/{reportId}` (ADMIN)
-- `POST /api/admin/repositories/{repositoryId}/reanalyze` (ADMIN)
+### 5.33 Endpoint
+
+- **Method**: `POST`
+- **Endpoint**: `/api/repositories/{repositoryId}/discussions`
+
+### 5.34 Endpoint
+
+- **Method**: `POST`
+- **Endpoint**: `/callback`
+
+### 5.35 Endpoint
+
+- **Method**: `POST`
+- **Endpoint**: `/generate`
+
+### 5.36 Endpoint
+
+- **Method**: `POST`
+- **Endpoint**: `/login`
+
+### 5.37 Endpoint
+
+- **Method**: `POST`
+- **Endpoint**: `/logout`
+
+### 5.38 Endpoint
+
+- **Method**: `POST`
+- **Endpoint**: `/me/profile-image`
+
+### 5.39 Endpoint
+
+- **Method**: `POST`
+- **Endpoint**: `/signup`
+
+
+## 6. DTO 명세
+
+### RepositoryDetailResponse
+| 필드명 | 타입 | 설명 |
+|---|---|---|
+| visibilityStatus | enum | EXCLUDED, HIDDEN, VISIBLE |
+
+### UserResponse
+| 필드명 | 타입 | 설명 |
+|---|---|---|
+| status | enum | ACTIVE, SUSPENDED, WITHDRAWN |
+
+### CommentResponse
+| 필드명 | 타입 | 설명 |
+|---|---|---|
+| status | enum | DELETED, HIDDEN, PUBLISHED |
+
+### ReadStatusResponse
+| 필드명 | 타입 | 설명 |
+|---|---|---|
+| status | enum | FOLLOW_UP, READ, UNREAD |

@@ -13,7 +13,7 @@
 | **3. 데이터 수집** | 3.1 GitHub API 연동 | 레포지토리 메타데이터 및 README 수집 Client 개발 | Week 3 (초기) | GitHubApiClient |
 | | 3.2 수집 배치 구축 | Spring Batch 기반 12시간 주기 수집 (Collector Step) 개발 | Week 3 (말기) | RepositoryBatchJob |
 | **4. AI 요약 & 분석**| 4.1 1차 요약 파이프라인 | GPT-4o mini 연동 요약 비동기 파이프라인 개발 | Week 4 | SummaryService |
-| | 4.2 2차 분석 에이전트 | 백그라운드 큐, Claims 대조 및 Risk 진단 에이전트 개발 | Week 5 | AnalysisAgent |
+| | 4.2 2차 분석 에이전트 | 백그라운드 큐, ReAct 기반 Repository Map 탐색 에이전트 개발 | Week 5 | AnalysisAgent |
 | **5. 커뮤니티 개발** | 5.1 관심 관리 & 알림 | 북마크, 읽음 상태 저장 및 관심 변경 시 알림 API 개발 | Week 6 (초기) | ReadStatus & Noti API |
 | | 5.2 자유게시판 & 댓글 | 게시판/토론방 작성, 수정, 삭제 및 댓글/반응 API 개발 | Week 6 (말기) | Community API |
 | **6. 관리자 & 다국어**| 6.1 관리자 제어 기능 | 부적절 콘텐츠 숨김/삭제 및 강제 재분석 API 개발 | Week 7 (초기) | Admin API |
@@ -42,7 +42,7 @@ gantt
 
     section 4. AI 분석 파이프라인
     1차 요약 비동기 파이프라인 개발   : des6, after des5, 7d
-    2차 구조 대조 분석 에이전트 개발  : des7, after des6, 7d
+    2차 ReAct 기반 Repository Map 탐색 에이전트 개발  : des7, after des6, 7d
 
     section 5. 커뮤니티 & 알림 API
     북마크 및 관심 변경 알림 구현    : des8, after des7, 3d
@@ -61,6 +61,6 @@ gantt
 
 - **M1 (2주차 종료일)**: 사용자 인증 및 기본 DB 구조가 정상 동작하는 최초 백엔드 빌드 완성.
 - **M2 (4주차 종료일)**: GitHub API 주기적 수집 배치와 GPT-4o mini 기반 1차 요약 메타데이터 생성 자동화 완성.
-- **M3 (5주차 종료일)**: Claims 대조 정적 분석 에이전트 연동 완료 (AI 핵심 분석 파이프라인 완료).
+- **M3 (5주차 종료일)**: ReAct 기반 Repository Map 탐색 에이전트 연동 완료 (AI 핵심 분석 파이프라인 완료).
 - **M4 (6주차 종료일)**: 커뮤니티 및 알림 API 개발 및 전체 비즈니스 로직 연동 완료.
 - **M5 (8주차 종료일)**: 종합 성능 검증(Rate Limit 대응 등) 및 다국어 지원 적용 완료 후 클라우드 스테이징 배포.

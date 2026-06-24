@@ -1,193 +1,65 @@
--- AgentHub PostgreSQL 물리 DDL 스크립트
--- 상태: 실제 agenthub-backend 물리 스키마와 100% 동기화 완료
-
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
-
--- Enums
-CREATE TYPE visibility_status AS ENUM ('EXCLUDED', 'HIDDEN', 'VISIBLE');
-CREATE TYPE user_status AS ENUM ('ACTIVE', 'SUSPENDED', 'WITHDRAWN');
-CREATE TYPE comment_status AS ENUM ('DELETED', 'HIDDEN', 'PUBLISHED');
-CREATE TYPE read_status AS ENUM ('FOLLOW_UP', 'READ', 'UNREAD');
-
--- 1. users 테이블 (사용자 계정)
-CREATE TABLE users (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    github_id varchar(100) NOT NULL UNIQUE,
-    github_login varchar(100) NOT NULL UNIQUE,
-    display_name varchar(150),
-    role varchar(50) NOT NULL DEFAULT 'USER',
-    status varchar(50) NOT NULL DEFAULT 'ACTIVE',
-    created_at timestamp NOT NULL DEFAULT now(),
-    updated_at timestamp NOT NULL DEFAULT now()
-);
-
--- 2. repositories 테이블 (레포지토리 기본 및 1차 요약 메타데이터)
-CREATE TABLE repositories (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    github_id bigint NOT NULL UNIQUE,
-    full_name varchar(300) NOT NULL UNIQUE,
-    owner varchar(150) NOT NULL,
-    name varchar(150) NOT NULL,
-    description text,
-    html_url varchar(500),
-    clone_url varchar(500),
-    homepage varchar(500),
-    default_branch varchar(100),
-    language varchar(100),
-    topics text,
-    stars integer NOT NULL DEFAULT 0,
-    forks integer NOT NULL DEFAULT 0,
-    watchers integer NOT NULL DEFAULT 0,
-    open_issues integer NOT NULL DEFAULT 0,
-    license varchar(200),
-    pushed_at timestamp,
-    github_created_at timestamp,
-    github_updated_at timestamp,
-    archived boolean NOT NULL DEFAULT false,
-    fork boolean NOT NULL DEFAULT false,
-    agent_score integer NOT NULL DEFAULT 0,
-    is_agent_related boolean NOT NULL DEFAULT false,
-    agent_category varchar(50),
-    readme_summary varchar(500),
-    last_fetched_at timestamp,
-    created_at timestamp NOT NULL DEFAULT now(),
-    updated_at timestamp NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_repositories_is_agent_related ON repositories(is_agent_related);
-CREATE INDEX idx_repositories_agent_category ON repositories(agent_category);
-CREATE INDEX idx_repositories_stars ON repositories(stars);
-CREATE INDEX idx_repositories_pushed_at ON repositories(pushed_at);
-
--- 3. repository_readmes 테이블 (오픈소스 README 마크다운 원문 - 1:1 관계)
-CREATE TABLE repository_readmes (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    repository_id uuid NOT NULL UNIQUE REFERENCES repositories(id) ON DELETE CASCADE,
-    path varchar(200) NOT NULL,
-    sha varchar(100),
-    content text,
-    content_length integer NOT NULL DEFAULT 0,
-    is_truncated boolean NOT NULL DEFAULT false,
-    fetched_at timestamp NOT NULL,
-    created_at timestamp NOT NULL DEFAULT now(),
-    updated_at timestamp NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_repository_readmes_sha ON repository_readmes(sha);
-
--- 4. repository_file_trees 테이블 (디렉터리 파일 트리 JSON - 1:1 관계)
-CREATE TABLE repository_file_trees (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    repository_id uuid NOT NULL UNIQUE REFERENCES repositories(id) ON DELETE CASCADE,
-    tree_json text NOT NULL,
-    path_count integer NOT NULL DEFAULT 0,
-    fetched_at timestamp NOT NULL,
-    created_at timestamp NOT NULL DEFAULT now(),
-    updated_at timestamp NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_repository_file_trees_fetched_at ON repository_file_trees(fetched_at);
-
--- 5. repository_analyses 테이블 (2차 AI 구조 대조 및 위험성 심화 분석 결과)
-CREATE TABLE repository_analyses (
-    analysis_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    repository_id uuid NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    snapshot_id uuid NOT NULL,
-    status varchar(50) NOT NULL,
-    result_json jsonb,
-    error_message text,
-    created_at timestamp NOT NULL DEFAULT now(),
-    updated_at timestamp NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_repository_analyses_repo ON repository_analyses(repository_id);
-CREATE INDEX idx_repository_analyses_status ON repository_analyses(status);
-
--- 6. repository_bookmarks 테이블 (관심 북마크)
-CREATE TABLE repository_bookmarks (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    repository_id uuid NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    created_at timestamp NOT NULL DEFAULT now(),
-    CONSTRAINT uk_repository_bookmarks_user_repository UNIQUE (user_id, repository_id)
-);
-
-CREATE INDEX idx_repository_bookmarks_user_id ON repository_bookmarks(user_id);
-CREATE INDEX idx_repository_bookmarks_repository_id ON repository_bookmarks(repository_id);
-
--- 7. repository_notifications 테이블 (별도 감지 알림창 내역)
-CREATE TABLE repository_notifications (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    repository_id uuid NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    type varchar(50) NOT NULL,
-    change_key varchar(200) NOT NULL,
-    message varchar(500) NOT NULL,
-    old_sha varchar(100),
-    new_sha varchar(100),
-    is_read boolean NOT NULL DEFAULT false,
-    read_at timestamp,
-    created_at timestamp NOT NULL DEFAULT now(),
-    updated_at timestamp NOT NULL DEFAULT now(),
-    CONSTRAINT uk_repository_notifications_unique_change UNIQUE (user_id, repository_id, type, change_key)
-);
-
-CREATE INDEX idx_repository_notifications_user_read ON repository_notifications(user_id, is_read);
-CREATE INDEX idx_repository_notifications_repository_id ON repository_notifications(repository_id);
-
--- 8. repository_discussions 테이블 (레포지토리 상세 페이지 내 전용 토론글)
-CREATE TABLE repository_discussions (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    repository_id uuid NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    content text NOT NULL,
-    created_at timestamp NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_repository_discussions_repo ON repository_discussions(repository_id);
-
--- 9. posts 테이블 (커뮤니티 자유게시판 글)
-CREATE TABLE posts (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    title varchar(255) NOT NULL,
-    content text NOT NULL,
-    status varchar(50) NOT NULL DEFAULT 'PUBLISHED',
-    created_at timestamp NOT NULL DEFAULT now(),
-    updated_at timestamp NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_posts_user ON posts(user_id);
-
--- 10. batch_sync_logs 테이블 (동기화 배치 Job 이력 로그)
-CREATE TABLE batch_sync_logs (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    job_name varchar(100) NOT NULL,
-    status varchar(20) NOT NULL,
-    started_at timestamp NOT NULL,
-    ended_at timestamp,
-    searched_count integer NOT NULL DEFAULT 0,
-    saved_count integer NOT NULL DEFAULT 0,
-    readme_fetched_count integer NOT NULL DEFAULT 0,
-    agent_related_count integer NOT NULL DEFAULT 0,
-    skipped_count integer NOT NULL DEFAULT 0,
-    failed_count integer NOT NULL DEFAULT 0,
-    error_message text,
-    created_at timestamp NOT NULL DEFAULT now()
-);
-
--- 11. repository_change_logs 테이블 (배치 시점별 변경 감사 로그)
-CREATE TABLE repository_change_logs (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    repository_id uuid NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    change_type varchar(50) NOT NULL,
-    field_name varchar(100) NOT NULL,
-    old_value text,
-    new_value text,
-    old_sha varchar(100),
-    new_sha varchar(100),
-    detected_at timestamp NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_repository_change_logs_repository_id ON repository_change_logs(repository_id);
-CREATE INDEX idx_repository_change_logs_detected_at ON repository_change_logs(detected_at);
+create table batch_sync_logs (agent_related_count integer not null, failed_count integer not null, readme_fetched_count integer not null, saved_count integer not null, searched_count integer not null, skipped_count integer not null, created_at timestamp(6) with time zone not null, ended_at timestamp(6) with time zone, started_at timestamp(6) with time zone not null, id uuid not null, job_name varchar(100) not null, error_message text, status varchar(255) check (status in ('COMPLETED','FAILED','STARTED')) not null, primary key (id));
+create table content_reports (created_at timestamp(6) with time zone not null, report_id uuid not null, reporter_id uuid not null, target_id uuid not null, category varchar(80) not null, reason text not null, status varchar(255) check (status in ('PENDING','REJECTED','RESOLVED','REVIEWED')) not null, target_type varchar(255) check (target_type in ('DISCUSSION','DISCUSSION_COMMENT','POST','POST_COMMENT','REPOSITORY_ANALYSIS')) not null, primary key (report_id));
+create table discussion_comments (created_at timestamp(6) with time zone not null, comment_id uuid not null, discussion_id uuid not null, user_id uuid not null, body text not null, primary key (comment_id));
+create table discussion_likes (created_at timestamp(6) with time zone not null, discussion_id uuid not null, like_id uuid not null, user_id uuid not null, primary key (like_id), constraint uk_discussion_likes_discussion_user unique (discussion_id, user_id));
+create table post_comments (created_at timestamp(6) with time zone not null, comment_id uuid not null, post_id uuid not null, user_id uuid not null, body text not null, primary key (comment_id));
+create table post_likes (created_at timestamp(6) with time zone not null, like_id uuid not null, post_id uuid not null, user_id uuid not null, primary key (like_id), constraint uk_post_likes_post_user unique (post_id, user_id));
+create table posts (created_at timestamp(6) with time zone not null, updated_at timestamp(6) with time zone not null, post_id uuid not null, user_id uuid not null, image_filename varchar(100), title varchar(200) not null, body text not null, status varchar(255) check (status in ('ACTIVE','DELETED','HIDDEN')) not null, primary key (post_id));
+create table repositories (agent_score integer not null, archived boolean not null, fork boolean not null, forks integer not null, is_agent_related boolean not null, open_issues integer not null, stars integer not null, watchers integer not null, created_at timestamp(6) with time zone not null, github_created_at timestamp(6) with time zone, github_id bigint not null unique, github_updated_at timestamp(6) with time zone, last_fetched_at timestamp(6) with time zone, pushed_at timestamp(6) with time zone, updated_at timestamp(6) with time zone not null, id uuid not null, agent_category varchar(50), default_branch varchar(100), language varchar(100), name varchar(150) not null, owner varchar(150) not null, license varchar(200), full_name varchar(300) not null unique, clone_url varchar(500), homepage varchar(500), html_url varchar(500), readme_summary varchar(500), description text, topics text, primary key (id));
+create table repository_analyses (created_at timestamp(6) with time zone not null, updated_at timestamp(6) with time zone not null, analysis_id uuid not null, repository_id uuid not null, snapshot_id uuid not null, error_message varchar(255), status varchar(255) not null, result_json jsonb, primary key (analysis_id));
+create table repository_bookmarks (created_at timestamp(6) with time zone not null, id uuid not null, repository_id uuid not null, user_id uuid not null, primary key (id), constraint uk_repository_bookmarks_user_repository unique (user_id, repository_id));
+create table repository_change_logs (detected_at timestamp(6) with time zone not null, id uuid not null, repository_id uuid not null, change_type varchar(50) not null, field_name varchar(100) not null, new_sha text, new_value text, old_sha text, old_value text, primary key (id));
+create table repository_discussions (created_at timestamp(6) with time zone not null, updated_at timestamp(6) with time zone not null, discussion_id uuid not null, repository_id uuid not null, user_id uuid not null, image_filename varchar(100), title varchar(200) not null, body text not null, status varchar(255) check (status in ('ACTIVE','DELETED','HIDDEN')) not null, primary key (discussion_id));
+create table repository_file_trees (path_count integer not null, created_at timestamp(6) with time zone not null, fetched_at timestamp(6) with time zone not null, updated_at timestamp(6) with time zone not null, id uuid not null, repository_id uuid not null unique, tree_json text not null, primary key (id));
+create table repository_metric_snapshots (captured_on date not null, forks integer not null, open_issues integer not null, stars integer not null, watchers integer not null, created_at timestamp(6) with time zone not null, pushed_at timestamp(6) with time zone, id uuid not null, repository_id uuid not null, primary key (id), constraint uk_repository_metric_snapshot_day unique (repository_id, captured_on));
+create table repository_notifications (is_read boolean not null, created_at timestamp(6) with time zone not null, read_at timestamp(6) with time zone, updated_at timestamp(6) with time zone not null, id uuid not null, repository_id uuid not null, user_id uuid not null, type varchar(50) not null, new_sha varchar(100), old_sha varchar(100), change_key varchar(200) not null, message varchar(500) not null, primary key (id), constraint uk_repository_notifications_unique_change unique (user_id, repository_id, type, change_key));
+create table repository_readmes (content_length integer not null, is_truncated boolean not null, created_at timestamp(6) with time zone not null, fetched_at timestamp(6) with time zone not null, updated_at timestamp(6) with time zone not null, id uuid not null, repository_id uuid not null unique, sha varchar(100), path varchar(200) not null, content text, primary key (id));
+create table trend_reports (period_end date not null, period_start date not null, generated_at timestamp(6) with time zone not null, id uuid not null, model_name varchar(100), prompt_version varchar(100), title varchar(300) not null, content_json text not null, error_message text, status varchar(255) check (status in ('FAILED','PUBLISHED')) not null, primary key (id), constraint uk_trend_report_period unique (period_start, period_end));
+create table user_social_accounts (created_at timestamp(6) with time zone not null, social_account_id uuid not null, user_id uuid not null, provider_id varchar(255) not null, provider varchar(255) check (provider in ('GITHUB','GOOGLE')) not null, primary key (social_account_id), constraint uk_social_provider_provider_id unique (provider, provider_id), constraint uk_social_user_provider unique (user_id, provider));
+create table users (created_at timestamp(6) with time zone not null, updated_at timestamp(6) with time zone not null, user_id uuid not null, nickname varchar(100) not null, email varchar(255) not null, password varchar(255) not null, profile_image_filename varchar(255), role varchar(255) check (role in ('ADMIN','USER')) not null, status varchar(255) check (status in ('ACTIVE','DELETED','RESTRICTED')) not null, primary key (user_id), constraint uk_users_email unique (email));
+create index idx_content_reports_target on content_reports (target_type, target_id);
+create index idx_content_reports_reporter on content_reports (reporter_id);
+create index idx_content_reports_status_created on content_reports (status, created_at);
+create index idx_discussion_comments_discussion_created on discussion_comments (discussion_id, created_at);
+create index idx_discussion_comments_user_id on discussion_comments (user_id);
+create index idx_discussion_likes_discussion_id on discussion_likes (discussion_id);
+create index idx_post_comments_post_created on post_comments (post_id, created_at);
+create index idx_post_comments_user_id on post_comments (user_id);
+create index idx_post_likes_post_id on post_likes (post_id);
+create index idx_posts_created_at on posts (created_at);
+create index idx_posts_user_id on posts (user_id);
+create index idx_repositories_is_agent_related on repositories (is_agent_related);
+create index idx_repositories_agent_category on repositories (agent_category);
+create index idx_repositories_stars on repositories (stars);
+create index idx_repositories_pushed_at on repositories (pushed_at);
+create index idx_repository_bookmarks_user_id on repository_bookmarks (user_id);
+create index idx_repository_bookmarks_repository_id on repository_bookmarks (repository_id);
+create index idx_repository_change_logs_repository_id on repository_change_logs (repository_id);
+create index idx_repository_change_logs_detected_at on repository_change_logs (detected_at);
+create index idx_repository_discussions_repository_created on repository_discussions (repository_id, created_at);
+create index idx_repository_discussions_user_id on repository_discussions (user_id);
+create index idx_repository_file_trees_fetched_at on repository_file_trees (fetched_at);
+create index idx_metric_snapshots_day on repository_metric_snapshots (captured_on);
+create index idx_repository_notifications_user_read on repository_notifications (user_id, is_read);
+create index idx_repository_notifications_repository_id on repository_notifications (repository_id);
+create index idx_repository_readmes_sha on repository_readmes (sha);
+alter table if exists content_reports add constraint FK40bn3nq9t2qk66fkm6c3qwvjq foreign key (reporter_id) references users;
+alter table if exists discussion_comments add constraint FK29yls18pdciw7t0rxdijfv6gr foreign key (discussion_id) references repository_discussions;
+alter table if exists discussion_comments add constraint FKminsnmxrons7rxyiuskcftc5g foreign key (user_id) references users;
+alter table if exists discussion_likes add constraint FKqlmy2f5iocanehf56wxt52k7c foreign key (discussion_id) references repository_discussions;
+alter table if exists discussion_likes add constraint FKprid5972sqht8wgpx6xfdqydy foreign key (user_id) references users;
+alter table if exists post_comments add constraint FKaawaqxjs3br8dw5v90w7uu514 foreign key (post_id) references posts;
+alter table if exists post_comments add constraint FKsnxoecngu89u3fh4wdrgf0f2g foreign key (user_id) references users;
+alter table if exists post_likes add constraint FKa5wxsgl4doibhbed9gm7ikie2 foreign key (post_id) references posts;
+alter table if exists post_likes add constraint FKkgau5n0nlewg6o9lr4yibqgxj foreign key (user_id) references users;
+alter table if exists posts add constraint FK5lidm6cqbc7u4xhqpxm898qme foreign key (user_id) references users;
+alter table if exists repository_bookmarks add constraint FKkl7fosxjch1ata19pn1b3xcom foreign key (repository_id) references repositories;
+alter table if exists repository_bookmarks add constraint FKf5xxbtvrldcl8hj79atwhhdan foreign key (user_id) references users;
+alter table if exists repository_change_logs add constraint FKlbc5gt3n69d57gdwsrto6k1qu foreign key (repository_id) references repositories;
+alter table if exists repository_discussions add constraint FK8ytfcklrihacru4ae6qcmrk5y foreign key (user_id) references users;
+alter table if exists repository_file_trees add constraint FKf6afvf404775fiisr5wsnq26o foreign key (repository_id) references repositories;
+alter table if exists repository_metric_snapshots add constraint FKdrjamcxd3358nmtswu9kyjxib foreign key (repository_id) references repositories;
+alter table if exists repository_notifications add constraint FKpcsgsq3l8n2xqp149nnms4gqe foreign key (repository_id) references repositories;
+alter table if exists repository_notifications add constraint FKkoqn55rjev39fqqfnmtatasvl foreign key (user_id) references users;
+alter table if exists repository_readmes add constraint FKnrt7cwii5skgv5uifgnhw7l37 foreign key (repository_id) references repositories;
+alter table if exists user_social_accounts add constraint FKbgx256ax3u7afnmixgorqa7im foreign key (user_id) references users;

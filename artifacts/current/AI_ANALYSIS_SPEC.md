@@ -332,42 +332,21 @@ Analysis Agent는 **정적 소스 코드 및 설정 분석 에이전트**이다.
 #### 6.4.2 Planner의 추가 생성 규칙
 Planner는 공통 8개 분석 영역을 준수하면서도, 대상 프로젝트의 컴포넌트 특이성을 반영하여 **레포지토리 고유의 추가 영역**을 동적으로 정의하고 생성하여 검색 범위에 반영할 수 있다.
 
-### 6.5 SourceChunk 분할 및 인덱싱
+### 6.5 Repository Map 기반 컨텍스트 압축 알고리즘 (Aider 방식 적용)
 
-#### 6.5.1 의미 단위 SourceChunk 생성 및 기술 명세
-수집된 전체 소스 코드를 임의의 바이트/글자 단위로 단순 분할하지 않고, 프로그래밍 언어의 구문(Syntax) 및 문서 구조를 파악하여 **의미 단위(Semantic Chunk)**로 정적 분할한다. 이는 분석 시 모듈의 기능적 맥락을 온전히 보존하기 위함이다.
+기존의 단순 의미 단위 텍스트 쪼개기(Semantic Chunking) 및 Vector DB 인덱싱 구조를 제거하고, Aider의 **Repository Map 알고리즘**을 도입하여 파일 간 구조적 의존성을 LLM에 압축 제공한다.
 
-1. **제외 대상 필터링**:
-   - `.git`, `node_modules`, `vendor`, `dist`, `build`, `out`, `coverage`, `generated`, `cache`, `*.lock`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock` 파일, 바이너리, 이미지, 오디오/비디오, 대용량 정적 데이터(.json, .csv 등 50KB 초과 데이터 파일)는 수집 및 분할 대상에서 기본 제외한다.
+#### 6.5.1 Tree-sitter 기반 범용 심볼 추출
+- 정규식이나 단순 AST 대신 언어별 `tags.scm` (Tree-sitter 쿼리)를 사용하여 전역 파일에서 클래스, 함수, 상수 등의 **정의(Definition)**와 **참조(Reference)** 식별자를 추출한다.
+- 추출된 심볼과 참조 위치를 바탕으로 딕셔너리 기반의 태그 캐싱(`.aider.tags.cache.vN`)을 수행하여 변경된 파일만 재파싱하는 고속 갱신을 지원한다.
 
-2. **소스 코드 언어별 AST 및 정적 파서 활용 규칙**:
-   - **Python**: 내장 `ast` 모듈을 사용하여 소스 코드를 파싱하고, `ast.ClassDef` 및 `ast.FunctionDef` 노드를 탐색한다. 각 노드의 `lineno`와 `end_lineno`를 추출하여 클래스 및 함수 단위의 라인 범위를 획득하고, 해당 범위의 텍스트를 독립된 Chunk로 생성한다.
-   - **JavaScript / TypeScript**: `esprima`, `acorn` 또는 `@typescript-eslint/parser` (혹은 프로젝트가 지원하는 경우 `tree-sitter` 바인딩)를 사용하여 Class, Function, Method, Interface 선언부의 시작 라인과 끝 라인을 파악하여 분할한다.
-   - **기타 소스 코드**: 구문 분석 실패 시 또는 AST 파서가 제공되지 않는 언어는 들여쓰기 기반 블록 구조 분석 또는 중괄호 `{}` 쌍 매칭 정적 알고리즘을 사용하며, 이마저 실패할 경우 **정규표현식 기반의 함수 정의 패턴**(`def `, `function `, `class ` 등)을 마커로 활용해 분할한다.
+#### 6.5.2 파일 간 참조 그래프 (MultiDiGraph) 생성
+- "참조하는 파일 → 정의하는 파일" 방향의 다중 방향 그래프(MultiDiGraph)를 생성한다.
+- 참조 횟수, 식별자 명명 규칙(카멜/파스칼/스네이크 케이스 및 길이), 현재 작업 파일(Chat files) 내 참조 여부 등을 기준으로 Edge 가중치를 산정하여 노이즈를 줄인다.
 
-3. **구조화 문서 및 설정 파일 분할 규칙**:
-   - **Markdown 문서**: 마크다운 헤더 태그(`#`, `##`, `###`)를 기준으로 섹션을 분할한다. 각 섹션은 헤더 타이틀을 포함하여 분할하되, 이전 상위 헤더의 맥락(예: 부모 헤더 제목)을 메타데이터로 Chunk에 함께 기입한다.
-   - **설정 파일 (YAML, TOML, JSON, XML 등)**: 파일 크기가 500자 이하일 경우 파일 전체를 단일 Chunk로 보존한다. 크기가 초과하는 경우 YAML/TOML/JSON 파서를 통해 로드한 후, 최상위 Key 또는 Section 블록 단위로 분할하여 개별 텍스트로 직렬화한다.
-
-4. **Chunk 크기 임계치 및 Fallback**:
-   - **Target Size**: 단일 Chunk의 표준 크기는 1,000자 ~ 3,000자(약 300 ~ 1,000 토큰)를 권장한다.
-   - **대용량 블록 처리**: 단일 클래스나 함수가 극도로 길어 8,000자(약 2,500 토큰)를 초과하는 경우, 내부 메서드 단위로 재귀 분할하거나, 100라인 단위로 슬라이싱 분할하되 분할된 하위 Chunk의 선두에 파일 선언부 및 Import 문을 컨텍스트 정보로 복제하여 삽입한다.
-   - **Fallback 분할**: 구문 분석 실패 혹은 무구조 텍스트 파일의 경우, 줄(Line) 수 기준 100라인(혹은 빈 줄(Double Newline) 단위)으로 슬라이싱하고 10라인의 중첩(Overlap) 구간을 두어 분할한다.
-
-5. **SourceChunk 메타데이터 및 고유 식별**:
-   - 생성된 각 Chunk는 데이터베이스(`source_chunks` 테이블)에 적재될 때 다음 메타데이터를 반드시 유지해야 한다.
-     - `chunk_id`: `SHA-256(file_path + ":" + str(line_start) + ":" + str(line_end) + ":" + content_hash)` 형식의 고유 식별자 생성.
-     - `path`: 레포지토리 루트 기준 상대 파일 경로.
-     - `line_start` / `line_end`: 원본 파일에서의 1-indexed 기준 시작/종료 라인 번호.
-     - `symbol`: 해당 Chunk가 대표하는 클래스/함수명 (해당 시).
-
-#### 6.5.2 Lazy / On-demand 인덱싱 및 생명주기
-1. **인덱스 생성 시점**: 모든 레포지토리에 대해 미리 인덱스를 만들지 않고, 사용자가 2차 분석을 요청했을 때 필요한 인덱스를 생성하는 Lazy 방식을 기본으로 한다. Spring Batch 기반 선행 인덱싱 및 세밀한 Analysis fingerprint 자동화는 후속 확장 과제로 연기한다.
-2. **인덱스 빌드 상태**: 인덱싱 상태는 `PENDING`(대기), `BUILDING`(생성 중), `COMPLETED`(완료), `FAILED`(실패) 단계로 제어 및 추적된다.
-3. **인덱스 생명주기 제어**: 새로운 인덱스를 재빌드(On-demand)하는 동안, 새로운 인덱스 빌드가 완료되어 `COMPLETED` 상태가 되기 전까지는 기존에 존재하는 최신 사용 가능 인덱스(`COMPLETED`)를 그대로 유지하고 검색에 사용한다.
-4. **동시 요청 처리**: 동일한 Snapshot에 대한 인덱싱 요청이 동시에 여러 번 수집될 경우, 작업 빌드를 단일화하여 공유한다.
-5. **인덱스 고유 식별**: 인덱스는 `snapshot_id`/`commit_sha`, `chunking_version`, `embedding_model`, `embedding_dimension`, `index_version` 5가지 조합으로 캐싱 및 식별된다.
-6. **실패 처리**: Embedding 생성 실패 시 최대 3회 재시도하며, 모두 실패할 경우 Keyword fallback을 적용하지 않고 분석 실패(`failed`)로 처리한다. Embedding 인덱스는 정상 분석의 필수 조건이다.
+#### 6.5.3 Personalized PageRank를 통한 중요도 산정
+- 전체 코드가 아닌 **"현재 분석 대상 파일"** 및 **"ReAct Agent가 탐색 중인 식별자"**를 초기값(Personalization)으로 설정하고 PageRank 알고리즘을 돌린다.
+- 결과적으로 현재 맥락에서 가장 많이 의존하고 있거나 핵심 구조를 이루는 파일/심볼이 높은 점수를 받아 상위에 랭크된다.
 
 ### 6.6 공통 분석 영역 (8대 영역)
 
@@ -392,93 +371,32 @@ Planner는 공통 8개 분석 영역을 준수하면서도, 대상 프로젝트�
 - 학습하거나 재사용할 수 있는 설계는 무엇인가
 - 확인하지 못한 부분은 무엇인가
 
-### 6.8 분석 실행 묶음 (Batch Analysis) 및 취합 스펙
+### 6.8 분석 실행 흐름: ReAct 기반 반복 탐색 (Iterative Tool-use)
 
-8개 결과 영역을 유지하되, LLM 호출 횟수와 비용을 줄이기 위해 관련성 높은 영역들을 그룹핑하여 묶음 분석을 수행한다.
+기존의 1회성 필터링 및 단일 Batch LLM 호출 방식을 탈피하고, Analysis Agent가 스스로 Repository Map을 도구(Tool)로 사용하여 정답을 찾을 때까지 능동적으로 탐색하는 **ReAct(Reasoning and Acting) 패턴**을 도입한다.
 
-#### 6.8.1 3대 분석 실행 묶음 구성 및 영역 식별자(area_id) 매핑
-1. **프로젝트 이해 묶음**:
-   - 영역 1: **프로젝트 목적과 주요 기능** (`project-purpose`)
-   - 영역 8: **예제·테스트·확장 지점** (`examples-and-tests`)
-2. **핵심 내부 구조 묶음**:
-   - 영역 2: **진입점과 핵심 실행 흐름** (`execution-flow`)
-   - 영역 3: **아키텍처와 모듈 관계** (`architecture-and-modules`)
-   - 영역 4: **Agent·LLM 핵심 로직** (`agent-and-llm`)
-   - 영역 5: **Tool·외부 서비스 연동** (`tools-and-integrations`)
-   - 영역 6: **상태·메모리·데이터 저장** (`state-and-storage`)
-3. **실행과 적용 묶음**:
-   - 영역 7: **설정·실행·배포 방법** (`configuration-and-deployment`)
+#### 6.8.1 Agent의 도구(Tool) 및 Action
+- Agent는 다음과 같은 도구를 활용하여 코드를 탐색한다.
+  - `search_repository_map(query, mentioned_identifiers)`: 현재 궁금한 개념이나 식별자를 주입하여 Personalized PageRank가 적용된 Repository Map 뼈대를 반환받는다.
+  - `read_file(filepath, line_start, line_end)`: Repository Map을 통해 알아낸 중요 파일의 전체 또는 일부 구현부를 직접 읽는다.
 
-*참고*: Planner가 동적으로 추가한 고유 분석 영역(`dynamic_areas`)은 해당 동적 영역의 성격에 따라 가장 밀접한 묶음의 컨텍스트에 포함시켜 분석하거나 별도 독립 호출로 처리한다.
+#### 6.8.2 반복 탐색 (ReAct) 루프
+1. **Thought (판단)**: 8대 공통 영역 중 어떤 영역의 증거가 부족한지 판단한다.
+2. **Action (행동)**: `search_repository_map` 도구로 관련 심볼/파일 위치를 찾거나, `read_file` 도구로 코드를 읽어 구체적인 증거를 확보한다.
+3. **Observation (관찰)**: 도구 결과를 바탕으로 충분한 증거(EvidenceRef)가 수집되었는지 확인한다.
+4. 모든 영역에 대한 분석 근거가 충분해질 때까지 위 과정을 반복(Loop)한다.
 
-#### 6.8.2 Batch Analysis LLM 출력 포맷
-각 묶음 분석은 관련 Chunk들을 입력 컨텍스트에 적재하여 1회의 LLM 호출로 분석하되, 응답은 다음 구조를 준수하는 단일 JSON 객체여야 한다.
+### 6.9 입력 컨텍스트 및 토큰 예산 관리
 
-```json
-{
-  "area_findings": [
-    {
-      "area_id": "execution-flow",
-      "area_name": "진입점과 핵심 실행 흐름",
-      "status": "confirmed",
-      "summary": "...",
-      "findings": [
-        {
-          "content": "...",
-          "type": "fact",
-          "evidence_refs": ["ref-exec-01"]
-        }
-      ],
-      "limitations": [],
-      "unresolved_questions": []
-    }
-  ],
-  "evidence_refs": [
-    {
-      "id": "ref-exec-01",
-      "source_type": "code",
-      "path": "app/main.py",
-      "symbol": "app",
-      "description": "...",
-      "chunk_id": "chunk_sha256_xxx",
-      "line_start": 1,
-      "line_end": 15,
-      "content_excerpt": "...",
-      "content_hash": "..."
-    }
-  ]
-}
-```
+Agent가 `search_repository_map` 도구를 호출할 때 반환되는 결과는 전체 텍스트가 아닌 토큰 예산에 맞게 압축된 구조적 코드이다.
 
-#### 6.8.3 Orchestrator 취합 및 병합(Consolidation) 메커니즘
-3개 Batch Analysis의 비동기 실행이 완료되면 Orchestrator는 각 결과를 취합하여 최종 `AnalysisResult` 스펙에 맞추어 하나의 통합 JSON 객체로 병합한다.
+- **집중 분석 파일 (Chat files)**: Agent가 `read_file` 등을 통해 명시적으로 컨텍스트에 추가한 파일은 전체 내용이 LLM에 주입된다.
+- **나머지 파일 (Other files) 및 뼈대 렌더링**: PageRank 상위 결과에 따라 본문(구현부)을 생략하고 클래스/함수 시그니처 뼈대만 렌더링하여 반환한다.
+- **토큰 예산(Token Budget) 제약**: LLM의 전체 Context Window 한도 내에서 Repository Map에 할당된 예산(예: 4,096 ~ 8,192 토큰)을 초과하지 않도록, 상위 노드부터 순차적으로 채우는 이진 탐색 로직으로 분량을 자동 조절한다.
 
-1. **AreaFindings 병합**:
-   - 각 Batch에서 반환한 `area_findings` 리스트를 합쳐 총 8개 공통 영역(및 추가 동적 영역)의 `area_findings` 배열을 구성한다.
-   - 특정 영역의 분석 결과가 LLM 출력 누락 등의 이유로 누락된 경우, Orchestrator는 해당 `area_id`에 대해 `status = "unconfirmed"`, `summary = "분석 중 누락됨"`, `findings = []` 형태의 default 객체를 자동 삽입하여 API 규격을 보장한다.
-2. **EvidenceRefs 병합 및 중복 제거**:
-   - 각 Batch에서 생성된 `evidence_refs`들을 수집한다.
-   - 동일한 파일/Chunk가 여러 영역에서 중복 참조되어 중복된 `id` (또는 동일한 `chunk_id` / `path` 범위)가 발견될 경우, `id` 기준으로 중복을 제거한다.
-3. **최종 구조화 결과 생성**:
-   - 취합된 `area_findings`와 중복 제거된 `evidence_refs`를 바탕으로 최종 `AnalysisResult` 객체의 `area_findings` 및 `evidence_refs` 필드를 바인딩한다.
-
-### 6.9 하이브리드 검색 및 확장 탐색
-
-벡터 의미 검색(Vector Semantic Search)에만 의존하지 않고, 다차원 검색을 결합한다.
-- **검색 기법**: (1) 경로 및 파일명 패턴 대조, (2) 클래스/함수/설정 키 명칭 기준의 심볼 검색, (3) 키워드 검색, (4) 벡터 의미 검색.
-- **검색 순위의 성격**: 검색 결과의 순위나 유사도 스코어는 후보 Chunk를 찾기 위한 참고 정보로만 활용할 뿐이며, 최종 Chunk 선택을 위해 다차원 검색 결과를 가중치로 합산하는 임의의 종합 점수제는 도입하지 않는다.
-- **코드 연결 추적**: 질문 유형별로 필수로 요구되는 근거 파일 패턴 및 심볼 참조 흐름을 명시하고, 발견된 핵심 Chunk에서 호출하는 외부 심볼이나 파일 연결 관계(Imports, Call graph, 설정 키, 심볼 참조)를 따라 검색 범위를 능동적으로 확장한다.
-
-### 6.10 입력 컨텍스트 관리
-
-기존의 30,000자 고정 물리 제한, TaskPart 단위의 조각 분석, PartialFinding 병합 및 request_builder, task_result_merge 구조는 **목표 설계에서 완전히 제거**한다.
-- **컨텍스트 한도**: LLM 모델의 실제 Context Window 한도를 기준으로 안전 마진(Safety Buffer)을 둔 가용 입력을 사용한다.
-- **동적 가용 입력 계산**: `모델 전체 Context` - `시스템 프롬프트 및 지시사항` - `출력 예상 토큰` - `안전 여유분` = `가용 소스 코드 입력 크기`.
-- **Context 초과 시 입력 축소 순서**:
-  1. 여러 영역에 중복 배정된 Chunk 제거
-  2. 예제 코드, 테스트 코드, 보조 문서 Chunk의 컨텍스트 비중 축소
-  3. 아키텍처 아웃라인, 진입점 파일, 핵심 Agent 구현 모듈, 필수 설정 파일만 남김
-  4. 컨텍스트 초과로 인해 제외된 파일과 분석 범위를 최종 보고서의 `limitations`에 기록하여 전체 분석 실패를 방지한다.
+### 6.10 비동기 실행 및 병합(Consolidation) 폐지
+ReAct 패턴 도입에 따라 기존 3대 묶음 병렬 실행 후 Orchestrator가 병합하는 방식은 폐지된다.
+대신 단일(또는 서브 에이전트로 분리된) Analysis Agent가 스스로 8대 영역의 Json Schema를 완성해 나가는 State Machine 형태로 상태를 갱신한다.
 
 ### 6.11 AreaFinding과 EvidenceRef 규격
 
