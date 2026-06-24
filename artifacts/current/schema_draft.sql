@@ -3,6 +3,12 @@
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
+-- Enums
+CREATE TYPE visibility_status AS ENUM ('EXCLUDED', 'HIDDEN', 'VISIBLE');
+CREATE TYPE user_status AS ENUM ('ACTIVE', 'SUSPENDED', 'WITHDRAWN');
+CREATE TYPE comment_status AS ENUM ('DELETED', 'HIDDEN', 'PUBLISHED');
+CREATE TYPE read_status AS ENUM ('FOLLOW_UP', 'READ', 'UNREAD');
+
 -- 1. users 테이블 (사용자 계정)
 CREATE TABLE users (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
