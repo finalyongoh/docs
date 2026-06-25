@@ -305,13 +305,11 @@ Analysis Agent는 **정적 소스 코드 및 설정 분석 에이전트**이다.
 분석은 최신 master/main 브랜치를 임의로 대상으로 하지 않고, Spring Backend가 지정한 Repository 식별자와 정확한 **`commit_sha`**를 기준으로 Snapshot 콘텐츠를 수집한다.
 - **Spring Backend 전달 정보**: `repository_id`, `snapshot_id`, `repository_url`, `commit_sha`
 - **콘텐츠 확보**: 지정된 `commit_sha`를 기준으로 특정 도구에 종속되지 않는 `Repository Source Collector`를 통해 레포지토리 소스 코드를 획득한다. (필요 시 내부 Adapter 후보로 Gitingest 등을 활용 가능)
-- **데이터 보관 정책**: 수집한 전체 코드 아카이브 원본(예: Zip/Tar 파일 등)은 수집 및 분석 완료 후 즉각 파기하여 장기 보관하지 않는다. 단, 의미 단위로 분할된 개별 **`source_chunks` 테이블의 텍스트 본문(content)** 및 embedding 벡터 데이터는 향후 하이브리드 검색 후보 조회 및 증거 코드 뷰어 제공을 위해 데이터베이스에 영속적으로 보관한다.
-
-### 6.4 파일 분류 프로세스 및 Planner의 역할
+- **데이터 보관 정책**: 수집한 전체 코드 아카이브 원본(예: Zip/Tar 파일 등)은 수집 및 분석 완료 후 즉각 파기하여 장기 보관하지 않는다. 추출된 Repository Map 구조와 최종 분석 결과 객체만 영구히 보존되어 증거 코드 뷰어 등 후속 작업에 활용된다.
 
 ### 6.4 파일 카탈로그 생성 (`build_file_catalog`)
 
-초기 Planner가 파일을 영역별로 분류하던 방식에서 탈피하여, 수집된 SourceFile 목록을 순회하며 메타데이터 중심의 **파일 카탈로그(File Catalog)**를 구축한다.
+수집된 SourceFile 목록을 순회하며 메타데이터 중심의 **파일 카탈로그(File Catalog)**를 구축한다.
 - 불필요한 바이너리 파일이나 분석 제외 파일을 필터링한다.
 - 각 파일의 언어, 경로, 크기 등을 추출하여 이후 Tree-sitter 구문 분석 및 Repository Map 생성(`build_repo_map`)의 입력으로 제공한다.
 
@@ -423,7 +421,6 @@ ReAct 패턴 도입에 따라 기존 3대 묶음 병렬 실행 후 Orchestrator�
   "path": "src/agenttrace/api/analysis.py",
   "symbol": "trigger_analysis",
   "description": "FastAPI 백그라운드 태스크를 트리거하는 컨트롤러 진입점",
-  "chunk_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
   "line_start": 12,
   "line_end": 28,
   "content_excerpt": "@router.post(\"\", status_code=status.HTTP_202_ACCEPTED)\nasync def trigger_analysis(...):",
@@ -450,7 +447,7 @@ AreaFinding 간의 모순, 근거 누락, 혹은 JSON 구조 오류가 발생할
 ### 6.13 Report Synthesis 및 11대 보고서 섹션
 
 #### 6.13.1 구조화된 ReportSection 리스트 생성
-1. **Report Synthesizer 노드**: 검증이 완료된 `AreaFinding` 및 `EvidenceRef` 정보를 주입받아, Markdown 텍스트를 직접 한 번에 생성하지 않고 구조화된 **`ReportSection`** 객체들의 배열을 결과로 도출한다.
+1. **finalize_analysis 노드**: 검증이 완료된 `AreaFinding` 및 `EvidenceRef` 정보를 주입받아, Markdown 텍스트를 직접 한 번에 생성하지 않고 구조화된 **`ReportSection`** 객체들의 배열을 결과로 도출한다.
 2. **Markdown Renderer**: Renderer 레이어는 이 구조화된 `ReportSection` 리스트 데이터를 입력받아 최종 사용자용 기술 분석 Markdown 보고서를 조립 및 생성한다.
 3. **다국어 온디맨드 번역 및 렌더링**: 2차 분석 완료 시점에는 기본 결과물(한국어 구조화 JSON 및 기본 보고서)만 데이터베이스에 영속화한다. 이후 사용자가 영어(`en`) 등 다른 언어로 보고서 조회를 요청하는 시점에, 저장된 구조화 JSON(`repository_analyses.result_json`)의 내용을 LLM 번역 렌더러를 기동하여 온디맨드(On-demand)로 번역 및 Markdown 조립을 완료한 뒤, `analysis_reports` 테이블에 언어별 캐시로 독립 저장한다. 이로써 분석 수행 시점의 성능 오버헤드와 API 지연을 방지한다.
 
@@ -483,7 +480,7 @@ AreaFinding 간의 모순, 근거 누락, 혹은 JSON 구조 오류가 발생할
 10. **주의사항과 분석 한계**: 분석 과정의 누락 정보, 정적 분석으로 확인되지 않은 런타임 제약사항, README와 코드의 상충 지점 명시 (문서와 코드의 불일치 탐지 시 여기에 기술).
 11. **다음 탐색 가이드**: 개발자가 추가 분석을 원할 때 던져볼 만한 핵심 질문들과 탐색 힌트.
 
-#### 6.13.3 Report Synthesizer의 제약 조건 및 Mermaid 검증 구현 가이드라인
+#### 6.13.3 보고서 생성의 제약 조건 및 Mermaid 검증 구현 가이드라인
 - **근거 우선 원칙**: AreaFinding과 EvidenceRef에 기록되지 않은 기술적 사실을 임의로 상상하거나 꾸며내어 작성(Hallucination)해서는 안 된다.
 - **코드 인용 최소화**: 보고서에 수십 줄 이상의 긴 코드 스니펫을 직접 붙여넣지 않는다. 대신 파일 경로, 클래스/함수명, 그리고 해당 역할에 대한 자연어 설명을 주로 제공하고, 코드 인용은 핵심 라인 1~5줄 이내로 극히 제한한다.
 - **Mermaid 생성 및 1회 문법 정적 검증**:
@@ -641,7 +638,6 @@ LLM 및 분석 파이프라인이 출력하는 최종 구조화 데이터 Schema
           "path",
           "symbol",
           "description",
-          "chunk_id",
           "line_start",
           "line_end",
           "content_excerpt",
@@ -653,7 +649,6 @@ LLM 및 분석 파이프라인이 출력하는 최종 구조화 데이터 Schema
           "path": { "type": "string" },
           "symbol": { "type": ["string", "null"] },
           "description": { "type": "string" },
-          "chunk_id": { "type": ["string", "null"] },
           "line_start": { "type": ["integer", "null"] },
           "line_end": { "type": ["integer", "null"] },
           "content_excerpt": { "type": ["string", "null"] },
