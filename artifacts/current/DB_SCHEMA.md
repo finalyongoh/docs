@@ -155,8 +155,8 @@
 | analysis_id | uuid | analysis_id uuid not null |
 | repository_id | uuid | repository_id uuid not null |
 | snapshot_id | uuid | snapshot_id uuid not null |
-| error_message | varchar(255) | error_message varchar(255) |
-| status | varchar(255) | status varchar(255) not null |
+| error_message | text | error_message text |
+| status | varchar(40) | status varchar(40) not null |
 | result_json | jsonb | result_json jsonb |
 
 ### repository_bookmarks

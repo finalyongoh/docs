@@ -38,23 +38,16 @@ Analysis Agent는 사용자가 상세 화면에서 분석을 요청할 때 비�
 → 기존 완료 결과 또는 실행 중 작업 확인 (재사용 / 중복 작업 연결)
 → Analysis 작업 접수 및 Job 생성 (초기 상태: queued)
 → Snapshot 및 commit_sha 확인
-→ 기존 인덱스 확인 (snapshot_id, commit_sha, config_version 일치 여부)
-→ 필요 시 Repository 콘텐츠 수집 (Repository Source Collector 활용)
-→ 규칙 기반 전처리 (경로, 파일명, 일반 구조 규칙에 따른 초기 영역 배정)
-→ 의미 단위 SourceChunk 생성 (코드, 문서, 설정 등)
-→ Embedding 및 하이브리드 검색 인덱스 구축 (Lazy / On-demand)
-→ Planner의 초기 영역 보정 및 Repository별 추가 분석 영역 생성
-→ Planner의 Repository별 추가 질문 및 검색어 생성
-→ 하이브리드 검색 (벡터, 경로, 심볼, 키워드) 및 Chunk 확장 탐색 (import, 호출 관계)
-→ 3개 의미 묶음 기반 분석 수행 (LLM 분석 실행 묶음)
-→ 영역별 구조화된 AreaFinding 생성 (EvidenceRef 연결)
-→ Quality Gate 검증 (Warning / Critical Error 구분)
-→ 문제 영역 감지 시 Targeted Repair 실행 (최대 2회)
-→ Report Synthesis (Report Synthesizer가 11대 섹션 구조화 ReportSection 리스트 생성)
-→ Mermaid 다이어그램 생성 및 문법 검증
-→ 기본 구조화 결과(한국어) 및 보고서 생성 및 DB 저장
-→ (온디맨드 시점) 영어 등 타 언어 조회 요청 시 Markdown Renderer를 통한 실시간 번역/렌더링 및 캐시 DB 저장
-→ Spring Backend에 작업 완료 알림 및 상태 변경 (completed / completed_with_limitations)
+→ Repository 콘텐츠 수집 (collect_inputs)
+→ 사용자 입력/언급 식별자 추출 (extract_mentions)
+→ 파일 카탈로그 생성 (build_file_catalog)
+→ Tree-sitter 기반 Repository Map 및 PageRank 인덱스 구축 (build_repo_map)
+→ 분석 가능 여부 사전 확인 (analysis_precheck)
+→ 단일 ReAct Agent 기반 8개 영역 능동 탐색 및 AreaFinding 생성 (area_explorer)
+→ 위험 신호 탐지 및 후속 질문 생성 (risk_and_followup)
+→ 11대 섹션 구조화 ReportSection 리스트 생성 및 종합 (finalize_analysis)
+→ Quality Gate 검증 (quality_gate)
+→ DB 저장 및 Spring Backend에 작업 완료 알림 (persist_analysis)
 ```
 
 ```mermaid
@@ -70,29 +63,22 @@ flowchart TD
     CheckRunning --> |아니오| CreateJob[Analysis Job 생성 status=queued]
     CreateJob --> TriggerAPI[AgentTrace Analysis API 호출]
     
-    TriggerAPI --> FetchContent[Repository 콘텐츠 수집 commit_sha 기준]
-    FetchContent --> RulePreprocess[규칙 기반 전처리 파일 초기 영역 분류]
-    RulePreprocess --> Preprocess[SourceChunk 생성 의미 단위 분할]
-    Preprocess --> Indexing[Embedding & 검색 인덱스 Lazy 구축]
+    TriggerAPI --> CollectInputs[Repository 콘텐츠 수집: collect_inputs]
+    CollectInputs --> ExtractMentions[멘션 식별자 추출: extract_mentions]
+    ExtractMentions --> BuildCatalog[파일 카탈로그 생성: build_file_catalog]
+    BuildCatalog --> BuildRepoMap[Tree-sitter Repo Map 구축: build_repo_map]
+    BuildRepoMap --> Precheck[사전 확인: analysis_precheck]
     
-    Indexing --> Plan[Planner 보정: 추가 분석 영역 및 추가 질문 생성]
-    Plan --> HybridSearch[하이브리드 검색 및 Chunk 확장 탐색]
+    Precheck --> AreaExplorer[단일 ReAct Agent 8개 영역 탐색: area_explorer]
+    AreaExplorer --> RiskFollowup[위험/후속 탐지: risk_and_followup]
+    RiskFollowup --> Finalize[최종 결과/ReportSection 종합: finalize_analysis]
+    Finalize --> QualityGate{Quality Gate 검증}
     
-    HybridSearch --> BatchAnalysis[3개 의미 묶음 분석 실행]
-    BatchAnalysis --> CreateFindings[영역별 AreaFinding 생성]
+    QualityGate --> |Critical Error| ErrorHandler[에러 처리: critical_error_handler]
+    QualityGate --> |검증 통과| Persist[저장 및 알림: persist_analysis]
     
-    CreateFindings --> QualityGate{Quality Gate 검증}
-    QualityGate --> |오류 감지| TargetedRepair[Targeted Repair 최대 2회]
-    TargetedRepair --> QualityGate
-    
-    QualityGate --> |검증 통과| Synthesize[Report Synthesizer: ReportSection 리스트 생성]
-    Synthesize --> MermaidGen[Mermaid 생성 및 검증]
-    MermaidGen --> Render[Markdown Renderer 언어별 보고서 생성]
-    
-    Render --> Persist[구조화 결과 & 보고서 분리 저장]
     Persist --> Complete[Job 상태 완료 completed/completed_with_limitations]
-    
-    QualityGate --> |Critical Error & 복구 실패| Fail[Job 상태 실패 failed]
+    ErrorHandler --> Fail[Job 상태 실패 failed]
     
     Polling --> |상태 조회| DB[(Database)]
     Persist --> DB
@@ -323,14 +309,11 @@ Analysis Agent는 **정적 소스 코드 및 설정 분석 에이전트**이다.
 
 ### 6.4 파일 분류 프로세스 및 Planner의 역할
 
-#### 6.4.1 3단계 파일 분류 흐름
-분석 시작 시 파일 분류는 Planner가 처음부터 모든 파일을 자유롭게 분류하는 것이 아니라 다음 단계를 거쳐 수행된다.
-1. **규칙 기반 전처리**: 파일 경로, 파일명 패턴, 일반 폴더 구조 규칙에 따라 수집된 파일과 Chunk의 초기 영역 배정 분류를 자동 완료한다.
-2. **Planner 보정**: Planner 노드는 이 초기 분류 결과를 입력받아 잘못 배정된 파일/Chunk를 올바른 영역으로 이동시키고, 누락된 영역을 탐색하여 추가한다. Planner는 고정된 8대 공통 영역을 임의로 병합하거나 제거할 수 없다.
-3. **추가 속성 생성**: 보정이 완료되면 Planner는 해당 Repository의 기술 특성을 분석하여 **Repository 고유의 추가 분석 영역**을 동적으로 생성하고, 영역별 추가 질문 및 하이브리드 검색어를 생성한다.
+### 6.4 파일 카탈로그 생성 (`build_file_catalog`)
 
-#### 6.4.2 Planner의 추가 생성 규칙
-Planner는 공통 8개 분석 영역을 준수하면서도, 대상 프로젝트의 컴포넌트 특이성을 반영하여 **레포지토리 고유의 추가 영역**을 동적으로 정의하고 생성하여 검색 범위에 반영할 수 있다.
+초기 Planner가 파일을 영역별로 분류하던 방식에서 탈피하여, 수집된 SourceFile 목록을 순회하며 메타데이터 중심의 **파일 카탈로그(File Catalog)**를 구축한다.
+- 불필요한 바이너리 파일이나 분석 제외 파일을 필터링한다.
+- 각 파일의 언어, 경로, 크기 등을 추출하여 이후 Tree-sitter 구문 분석 및 Repository Map 생성(`build_repo_map`)의 입력으로 제공한다.
 
 ### 6.5 Repository Map 기반 컨텍스트 압축 알고리즘 (Aider 방식 적용)
 
@@ -396,7 +379,7 @@ Agent가 `search_repository_map` 도구를 호출할 때 반환되는 결과는 
 
 ### 6.10 비동기 실행 및 병합(Consolidation) 폐지
 ReAct 패턴 도입에 따라 기존 3대 묶음 병렬 실행 후 Orchestrator가 병합하는 방식은 폐지된다.
-대신 단일(또는 서브 에이전트로 분리된) Analysis Agent가 스스로 8대 영역의 Json Schema를 완성해 나가는 State Machine 형태로 상태를 갱신한다.
+대신 단일 `area_explorer` 노드가 ReAct Agent를 통해 스스로 8대 영역의 Json Schema(`AreaFinding`)를 직접 탐색하며 상태를 갱신한다.
 
 ### 6.11 AreaFinding과 EvidenceRef 규격
 
@@ -449,25 +432,19 @@ ReAct 패턴 도입에 따라 기존 3대 묶음 병렬 실행 후 Orchestrator�
 ```
 *※ 추론(inference) 결과도 반드시 어떤 소스 코드 근거에서 도출되었는지 `EvidenceRef`를 연결한다.*
 
-### 6.12 Quality Gate와 Targeted Repair
+### 6.12 Quality Gate와 Critical Error Handler
 
-AreaFinding 간의 모순, 근거 누락, 혹은 JSON 구조 오류가 발생할 경우, 에러를 즉시 사용자 보고서에 노출하지 않고 보완 탐색하는 **Targeted Repair** 메커니즘을 가동한다.
+AreaFinding 간의 모순, 근거 누락, 혹은 JSON 구조 오류가 발생할 경우, 기존의 Targeted Repair(재탐색 루프) 메커니즘을 과감히 제거하여 복잡도를 낮추고 안정적인 단방향 흐름을 지향한다.
 
 ```text
-[Quality Gate 검증 및 Targeted Repair 흐름]
-1. 분석 결과(AreaFinding 목록) 접수 및 문제 AreaFinding/EvidenceRef 식별
-2. 결함 발견 시:
-   - 전체 분석을 재실행하지 않고, 오류가 있는 특정 영역(Area)만 식별
-   - 관련된 기존 검색 쿼리, 방문했던 Chunk, 실패 사유를 분석하여 새로운 대체 검색어 생성 (동일 검색 반복 금지)
-   - 이전 검색어, 확인 Chunk, Repair 이유 및 횟수를 기록 관리
-   - Chunk 재검색 및 해당 영역만 LLM 재분석 실행
-   - 보정된 AreaFinding으로 교체한 뒤 Quality Gate 재평가
-3. 횟수 제한: 영역별 최대 2회까지 Targeted Repair를 반복하며, 2회 실패 시에도 해결되지 않은 정보는 '부분 확인' 또는 '확인 불가' 상태로 처리하고 limitations에 기록을 남긴 채 완료한다.
+[Quality Gate 검증 및 에러 핸들링 흐름]
+1. `finalize_analysis`에서 도출된 `ReportSection`과 분석 결과(`AnalysisResult`)의 무결성을 `quality_gate` 노드에서 검증한다.
+2. 경고(Warning) 수준의 품질 이슈는 `quality_warnings`에 기록하고 그대로 진행한다.
+3. 치명적 오류(Critical Error) 발생 시 (예: 필수 필드 누락, 파싱 불가) 재시도 루프 없이 즉각 `critical_error_handler`로 라우팅한다.
 4. **전체 분석 실패 (FAILED) 전환 조건**:
-   - 분석 결과 JSON 자체가 손상되거나 구조가 깨져 파싱이 불가능한 경우.
-   - Embedding 빌드 및 인덱싱 과정이 재시도 한도 초과로 최종 실패하여 하이브리드 검색 자체가 불가능한 경우.
-   - 8개 공통 분석 영역 전체가 `unconfirmed`로 도출되거나 시스템적 예외(API Timeout 등)가 발생하여 어떠한 의미 있는 분석 결과도 제공할 수 없는 경우.
-   *(※ 특정 1~2개 영역에서 정보가 부족하거나 Targeted Repair에 실패한 경우에는 FAILED 처리하지 않고 `completed_with_limitations` 등급 상태로 완화하여 저장 및 서빙한다.)*
+   - `critical_error_handler`로 진입한 경우.
+   - 8개 공통 분석 영역 전체가 `unconfirmed`로 도출되거나 시스템적 예외가 발생하여 어떠한 의미 있는 분석 결과도 제공할 수 없는 경우.
+   *(※ 특정 1~2개 영역에서 정보가 부족한 경우에는 FAILED 처리하지 않고 `completed_with_limitations` 등급 상태로 완화하여 저장 및 서빙한다.)*
 ```
 
 ### 6.13 Report Synthesis 및 11대 보고서 섹션
@@ -591,17 +568,19 @@ LLM 및 분석 파이프라인이 출력하는 최종 구조화 데이터 Schema
   "additionalProperties": false,
   "required": [
     "analysis_status",
-    "agent_type",
-    "tech_stack_summary",
     "area_findings",
     "evidence_refs",
     "report_sections",
+    "analysis_claims",
+    "evidence_signals",
+    "evidence_task_results",
+    "risk_signals",
     "analysis_limitations"
   ],
   "properties": {
     "analysis_status": {
       "type": "string",
-      "enum": ["completed", "completed_with_limitations"],
+      "enum": ["completed", "completed_with_limitations", "insufficient_evidence", "uncertain_classification"],
       "description": "최종 분석 결과 등급 상태."
     },
     "agent_type": {
@@ -724,7 +703,7 @@ LLM 및 분석 파이프라인이 출력하는 최종 구조화 데이터 Schema
     "snapshot_id": { "type": "string", "format": "uuid" },
     "status": {
       "type": "string",
-      "enum": ["completed", "completed_with_limitations"]
+      "enum": ["completed", "completed_with_limitations", "insufficient_evidence", "uncertain_classification"]
     },
     "analysis_started_at": { "type": "string", "format": "date-time" },
     "analysis_completed_at": { "type": ["string", "null"], "format": "date-time" },
@@ -739,236 +718,5 @@ LLM 및 분석 파이프라인이 출력하는 최종 구조화 데이터 Schema
 }
 ```
 
-### 7.3 AnalysisPlan (Planner 출력 스키마)
-
-분석의 첫 단계인 `analysis_planner` 노드가 출력하는 구조화 JSON Schema이다.
-
-```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://agenthub.local/schemas/analysis-plan.schema.json",
-  "title": "AnalysisPlan",
-  "type": "object",
-  "additionalProperties": false,
-  "required": [
-    "corrected_assignments",
-    "dynamic_areas",
-    "hybrid_search_queries"
-  ],
-  "properties": {
-    "corrected_assignments": {
-      "type": "array",
-      "description": "파일 경로별 최종 분석 영역 매핑 결과.",
-      "items": {
-        "type": "object",
-        "required": ["file_path", "area_ids"],
-        "properties": {
-          "file_path": { "type": "string", "description": "분석 대상 소스 파일 경로" },
-          "area_ids": {
-            "type": "array",
-            "items": { "type": "string" },
-            "description": "배정된 영역 ID (공통 8개 영역 ID 혹은 dynamic_areas에 정의된 영역 ID)"
-          }
-        }
-      }
-    },
-    "dynamic_areas": {
-      "type": "array",
-      "description": "레포지토리 특이성에 의해 동적으로 생성된 추가 분석 영역 목록.",
-      "items": {
-        "type": "object",
-        "required": ["area_id", "area_name", "description"],
-        "properties": {
-          "area_id": { "type": "string", "description": "동적 영역 식별자 (예: AREA_DYNAMIC_01)" },
-          "area_name": { "type": "string", "description": "동적 영역 이름" },
-          "description": { "type": "string", "description": "해당 영역의 분석 목적 및 대상 정의" }
-        }
-      }
-    },
-    "hybrid_search_queries": {
-      "type": "array",
-      "description": "영역별 하이브리드 검색 유도 질문 및 키워드 목록.",
-      "items": {
-        "type": "object",
-        "required": ["area_id", "search_questions", "keywords"],
-        "properties": {
-          "area_id": { "type": "string", "description": "해당 질문 및 키워드가 적용될 영역 ID" },
-          "search_questions": {
-            "type": "array",
-            "items": { "type": "string" },
-            "description": "하이브리드 검색 시 LLM 및 벡터 검색에 사용될 자연어 질문 목록"
-          },
-          "keywords": {
-            "type": "array",
-            "items": { "type": "string" },
-            "description": "키워드/Sparse 검색에 활용할 핵심 용어 및 코드 심볼 목록"
-          }
-        }
-      }
-    }
-  }
-}
-```
-
 ---
 
-## 8. 2차 Analysis Prompt 초안
-
-### 8.1 analysis_planner Prompt
-```text
-System:
-You are AgentHub analysis_planner.
-Your task is to review the rule-based pre-assigned files and chunks, correct any errors, and output the final assignment for the 8 fixed areas.
-You may also dynamically create repository-specific analysis areas to capture unique architectural traits.
-Generate specific search questions and hybrid keywords for each area to guide hybrid search.
-Return JSON matching the AnalysisPlan schema only.
-```
-
-### 8.2 area_evaluator Prompt
-```text
-System:
-You are AgentHub area_evaluator.
-Analyze the pre-assigned repository areas based on the provided chunks.
-For each area, output status (confirmed, partially_confirmed, unconfirmed, not_applicable), summary, and findings.
-Each finding must be labeled 'fact' or 'inference' and linked to evidence IDs.
-Extract specific EvidenceRef objects containing exact file path, symbol, description, chunk_id, line_start, line_end, and content excerpt.
-Do not assume runtime performance or stability.
-Return JSON only.
-```
-
-### 8.3 report_synthesizer Prompt
-```text
-System:
-You are AgentHub report_synthesizer.
-Synthesize the structured AreaFindings and EvidenceRefs into structural report sections.
-Generate exactly 11 ReportSection objects in order. Do not skip any section.
-If information is missing, prefix the section status with unconfirmed/not_applicable and add brief notes.
-Identify specific file reading recommendations and Mermaid diagram structure (without hallucinating component connections).
-Return JSON matching the ReportSections schema only.
-```
-
----
-
-## 9. API/UI 상태 표시 원칙
-
-### 9.1 Summary 표시
-- `completed`: 개요 및 후속 힌트 표시.
-- `insufficient_context`: 컨텍스트 부족 안내.
-- `failed`: 실패 알림.
-
-### 9.2 Analysis 표시
-- `queued` / `running`: Polling 로딩 표시.
-- `completed` / `completed_with_limitations`: 기술 보고서, Mermaid, 근거 뷰 활성화. `completed_with_limitations`인 경우 분석 한계를 경고 배너로 함께 노출.
-
----
-
-## 10. 평가 기준 초안
-
-*(정식 평가 시스템 설계 및 구현은 분석 기능 완성 후 별도 작업으로 유예한다.)*
-최소 정합성 평가 기준:
-1. **Schema 적합성**: 결과 JSON의 스키마 및 참조 무결성 검증.
-2. **근거 진위**: `EvidenceRef` 경로의 실제 존재 여부 및 내용 해시 일치성.
-3. **경계 준수**: 정적 분석 한계 준수 여부(단정 표현 필터링).
-
----
-
-## 11. 구현 전 확인 필요 체크리스트
-
-주요 설계 요소에 대해 합리적으로 제안 및 확정 가능한 기술 사양은 **목표 구현설계**로 구체화하여 고정하고, 기존 데이터 마이그레이션 및 서비스 과도기 운영 정책과 같이 사람의 비즈니스적 판단이 무조건적으로 필요한 사항만 **[구현 전 확인사항 - 결정 필요]**로 선별하여 관리한다.
-
-### 11.1 Repository 소스 수집 방식
-
-1. **확정된 방향**
-   - Analysis Agent는 특정 도구에 종속되지 않는 `Repository Source Collector` 인터페이스 및 역할을 정립한다.
-   - 공식 계약: 입력(`repository_url`, `commit_sha`, 필요한 인증 정보) 및 출력(지정된 commit 기준 파일 목록, 파일별 원문, 파일 경로, 파일 크기와 유형, content hash, 수집 실패 및 제외 정보).
-   - 분석은 최신 기본 브랜치를 임의로 사용하지 않고, 반드시 지정된 Snapshot과 `commit_sha` 기준으로 수행한다.
-   - Gitingest는 필수 구성요소가 아니며, 필요할 경우 Source Collector의 내부 Adapter 후보로만 사용한다.
-2. **목표 구현설계 (에이전트 제안 확정)**
-   - **기본 수집 방식**: OAuth 토큰을 활용한 `GitHub Content API 및 Archive Download (Zip/Tar) API`를 기본 수집 어댑터로 채택한다. SSH/인증 키 오버헤드 없이 특정 `commit_sha` 기준 아카이브를 직접 내려받아 필요한 소스 파일만 메모리 및 임시 디스크에서 Sparse Extraction 처리함으로써 Rate Limit과 성능을 최적화한다.
-   - **Fallback 수집 방식**: API 오류 또는 대용량 레포지토리 등의 사유로 아카이브 다운로드 실패 시 `Git shallow clone & sparse checkout (depth=1)`을 적용하여 차선책으로 소스를 수집한다.
-3. **현재 구현과의 차이**
-   - 기존의 프로토타입 설계는 Gitingest를 유일한 콘텐츠 수집 도구로 전제하고 고정 구성요소로 하드코딩하려 했으나, 이를 추상화된 Collector 구조로 교체한다.
-4. **구현 전 확인사항**
-   - 없음 (기본 수집 방식으로 확정함).
-
-### 11.2 Backend Analysis API
-
-1. **확정된 방향**
-   - 2차 상세 기술 분석은 사용자 요청 시 비동기 Job으로 실행하며, 기본 흐름은 [사용자 분석 요청 → 분석 식별자 반환 → 상태 Polling → 완료 결과 조회 → 언어별 Markdown 보고서 조회]로 고정한다.
-   - 동일한 Snapshot 및 Analysis Version의 완료 결과는 재사용(Caching)한다.
-   - 동일한 분석이 이미 실행 중이면 중복 실행하지 않고 기존 작업(Job)에 연결한다.
-   - 외부 Spring 사용자 API와 내부 AgentTrace API의 책임을 명확히 분리한다.
-2. **목표 구현설계 (에이전트 제안 확정)**
-   - `API_SPEC.md`와 `openapi_draft.yaml`에 상세 설계된 API 리소스 명세(`/api/v1/repositories/{repositoryId}/analysis` 및 하위 status, report 엔드포인트)와 Response/DTO 포맷을 최종 표준 명세로 확정한다. Spring Backend는 사용자 API 인입 통제 및 DB Caching 판단을 수행하고, 내부 AgentTrace의 분석 트리거 API를 호출하도록 설계한다.
-3. **현재 구현과의 차이**
-   - 기존 설계에서는 비동기 Job 상태와 완료 분석 결과의 식별자가 구별되지 않고 API 경로 및 완료 판단 기준이 혼재했으나, 본 명세를 통해 `job_id` / `analysis_id`로 역할이 이원화되었다.
-4. **구현 전 확인사항**
-   - 없음 (정의된 명세를 최종 표준 API 규격으로 확정함).
-
-### 11.3 Spring과 AgentTrace의 DB 쓰기 책임
-
-1. **확정된 방향**
-   - Spring과 AgentTrace는 동일한 PostgreSQL DB를 사용할 수 있으나, 데이터의 무결성을 유지하기 위해 하나의 테이블/데이터에 대해 두 서비스가 동시에 임의로 쓰는(Write) 구조는 금지한다.
-   - **Spring 단독 책임**: `repositories`, `repository_snapshots`, `users`, `user_auth_tokens`, 일반 서비스 데이터.
-   - **AgentTrace 단독 책임**: `source_chunks`, pgvector/임베딩 저장소 정보, `content_indices`, 검색 메타데이터 및 인덱싱 내부 데이터.
-2. **목표 구현설계 (에이전트 제안 확정)**
-   - 엔티티별 Write 단일 책임 주체를 다음과 같이 공식 분배 및 확정한다.
-     - `user_analysis_requests` (요청 이력): 사용자의 요청 접수를 담당하는 **Spring Backend**가 단독으로 Write를 수행한다.
-     - `analysis_jobs` (비동기 작업): 최초 queued 상태의 Job 생성은 **Spring Backend**가 수행하나, 작업 실행 및 완료/실패에 따른 상태값 변경(`RUNNING`, `COMPLETED`, `FAILED`)과 에러 로그 갱신 책임은 **AgentTrace**가 전담한다.
-     - `repository_analyses` (8대 영역 결과) & `analysis_reports` (Markdown 보고서): LLM 기술 분석 및 Markdown 번역/렌더링의 주체인 **AgentTrace**가 분석 성공 시 단독으로 Write를 수행한다.
-3. **현재 구현과의 차이**
-   - 기존에는 분석 이력이나 작업 데이터의 생명주기를 누가 통제하고 DB에 영속화하는지 책임 경계가 명문화되어 있지 않았다.
-4. **구현 전 확인사항**
-   - 없음 (분배된 책임을 최종 설계 계약으로 확정함).
-
-### 11.4 Vector 저장 및 검색 방식
-
-1. **확정된 방향**
-   - Embedding 기반 검색은 2차 분석의 필수적인 선결 조건이다.
-   - 검색은 단일 벡터 검색에만 의존하지 않고, 경로/파일명, 심볼, 키워드, 벡터 의미 검색을 조합한 하이브리드 검색으로 수행한다.
-   - `source_chunks`, pgvector(또는 관련 임베딩 정보), `content_indices`는 AgentTrace가 PostgreSQL 내부에서 직접 관리하며, 외부 Vector DB를 별도 필수 인프라로 추가 도입하지 않는다.
-2. **목표 구현설계 (에이전트 제안 확정)**
-   - PostgreSQL의 `pgvector` 확장을 공식 채택하고, OpenAI `text-embedding-3-small` 등의 표준 차원에 부합하는 **`vector(1536)`** 컬럼 데이터 타입을 기본 물리 규격으로 확정한다. Python(SQLAlchemy/pgvector) 및 Spring(Hibernate/pgvector 라이브러리) 계층에서 해당 컬럼을 매핑하여 하이브리드 검색 후보 Chunk 탐색 쿼리를 수행한다.
-3. **현재 구현과의 차이**
-   - 기존의 파편화된 설계에서는 외부 Vector DB 도입안이 대안으로 명시되어 있었으나, PostgreSQL 내부 관리 방식으로 설계 방향을 공식 확정한다.
-4. **구현 전 확인사항**
-   - 없음 (PostgreSQL pgvector 내부 관리를 물리 규격으로 확정함).
-
-### 11.5 비동기 Worker 실행 방식
-
-1. **확정된 방향**
-   - 최종 목표는 FastAPI 프로세스 메모리와 `BackgroundTasks`에만 의존하지 않는 durable 비동기 실행 구조이다.
-   - PostgreSQL 기반의 durable 경량 Job Queue를 구축하여, Worker 프로세스 실행, 제한된 병렬도(Queue 기반 비동기 프로세스), 상태 저장, 재시도 및 중복 실행 방지를 구현한다.
-   - 동일한 분석 또는 동일한 인덱싱 요청은 하나의 작업을 공유하도록 설계한다.
-2. **목표 구현설계 (에이전트 제안 확정)**
-   - PostgreSQL의 `analysis_jobs` 테이블과 **`SELECT FOR UPDATE SKIP LOCKED`** row-level 락 방식을 사용하여 분산된 Worker 프로세스가 경합 없이 안전하게 queued 작업을 점유(Claim)하도록 제어한다.
-   - `analysis_jobs` 테이블에 `started_at`과 `heartbeat_at` 컬럼을 명시적으로 추가하여, 각 Worker가 30초 주기로 heartbeat를 업데이트한다. 최종 5분 이상 업데이트되지 않는 임계 상태 of stale running 작업은 유실(Server Down 등) 상태로 감지해 자동으로 실패(`FAILED`) 또는 재처리 처리하는 fail-safe 루틴을 기본 비동기 큐 메커니즘으로 고정한다.
-3. **현재 구현과의 차이**
-   - 기존에는 비동기 작업 처리를 단순 FastAPI 메모리 백그라운드 태스크로 구상하여 서버 다운 시 작업이 소실될 위험이 있었으나, DB 기반 durable Job Queue로 고도화했다.
-4. **구현 전 확인사항**
-   - 없음 (PostgreSQL row lock 및 heartbeat 방식을 큐 표준 구조로 확정함. 단, 성능/트래픽 한계로 불충분할 때만 외부 MQ 인프라를 대안으로 검토한다.)
-
-### 11.6 기존 Callback과 Claim 관련 구조
-
-1. **확정된 방향**
-   - 목표 MVP의 Backend 연동 방식은 Callback 중심이 아닌 Polling으로 고정한다.
-   - Claim 검증은 중심 분석 파이프라인에서 제외하고 [README와 코드의 불일치 탐지, 분석 신뢰성 보조, 주의사항 생성, 근거 추적]을 위한 보조 기능으로 전면 축소한다.
-   - 기존의 [Claim 기준 EvidenceTask, TaskPart, ClaimVerdict 중심 결과, required Claim 성공 여부에 따른 전체 상태 결정] 구조는 목표 파이프라인에서 완전히 제거한다.
-2. **목표 구현설계**
-   - 8대 영역 구조화 결과(`AreaFinding`) 및 11대 섹션 사용자 보고서(`ReportSection`)를 생성하는 것이 주 파이프라인이 되며, 기존 Claim 관련 테이블은 보조 신호(`evidence_signals`)로만 제한 기록하고 향후 완전 제거를 고려하는 Deprecated 후보로 관리한다.
-3. **현재 구현과의 차이**
-   - 이전 스펙에서는 README의 모든 주장을 검증하는 Claim-Evidence 매핑이 에이전트 핵심 로프였으나, 이번 스펙 개편으로 기술 분석 중심 파이프라인으로 전면 개편되었다.
-4. **구현 전 확인사항 (결정 확정)**
-   - **`기존 Callback 즉시 제거`**: 과도기 운영 단계 없이 기존 Backend Callback API를 즉각 제거하고, Polling 단일 방식으로 연동 구조를 단순화한다.
-   - **`구버전 데이터 Deprecated 및 단절`**: 기존 DB에 쌓여 있는 구버전 Claim 검증 기반 데이터는 포맷 변환 마이그레이션이나 일괄 재실행 없이 Deprecated 처리(단절)한다. 향후 신규 분석 요청 인입 시에만 신버전 규격에 따라 재분석하여 저장하는 방식으로 순차적 갱신을 수행한다.
-
-### 11.7 테이블명, API Endpoint 및 내부 enum 명칭
-
-1. **확정된 방향**
-   - 필요한 데이터 역할(SourceChunk, Content Index 등), API 동작(요청, 상태조회, 결과조회 등), 그리고 분석 및 결과 영역 상태의 의미(completed, completed_with_limitations, 확인됨, 부분 확인 등)는 이미 기정사실로 확정한다.
-2. **목표 구현설계 (에이전트 제안 확정)**
-   - `DB_SCHEMA.md`에 명시된 신규/개편 테이블명(`source_chunks`, `content_indices`, `analysis_jobs`, `repository_analyses`, `analysis_reports`) 및 Unique 제약조건, 그리고 DTO 규격(`RepositoryAnalysisResponse`, `AreaFindingDto`, `EvidenceRefDto`, `ReportSectionDto`)을 표준 아키텍처 네이밍으로 승격하여 확정한다.
-3. **현재 구현과의 차이**
-   - 이전 명세 문서들은 각기 다른 claims, evidenceSignals, LocalizedText 등을 혼용하여 일관성이 깨져 있었으나 본 명세를 통해 최종 DTO 및 DDL 스펙이 동기화되었다.
-4. **구현 전 확인사항**
-   - 없음 (정합화된 물리 명칭 및 규격을 표준 스키마 계약으로 확정함).

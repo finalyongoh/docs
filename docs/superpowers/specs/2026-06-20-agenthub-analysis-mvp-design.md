@@ -66,7 +66,7 @@ AI 분석 중 획득한 각 Claim별 검증 척도, 전체 한계점, 사용자�
   "agent_type": "Framework | MCP | Skill | ToolUse | Unknown",
   "tech_stack_summary": {
     "frameworks": ["LangGraph", "FastAPI"],
-    "database": null
+    "dependencies": []
   },
   "claims": [
     {
