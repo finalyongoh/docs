@@ -18,6 +18,33 @@
 
 ### 1.2. 전체 AI 아키텍처 개요
 전체 시스템은 반응성(응답 속도)과 심층 분석의 상충(Trade-off) 관계를 해결하기 위해 **이원화된 아키텍처**를 채택했습니다.
+
+```mermaid
+flowchart TD
+    User([사용자]) -->|1. 레포지토리 목록 조회| Backend[Spring Backend]
+    Backend -->|DB 실시간 조회| DB[(Database)]
+    DB -.->|2. 사전 저장된 요약 반환| Backend
+    
+    subgraph Summary [1차 Summary Service]
+        BatchJob[Spring Batch Job] -->|주기적 실행| GH_API[GitHub API]
+        GH_API -->|README & Meta| LLM1[LLM - 요약 생성]
+        LLM1 -->|저장| DB
+    end
+    
+    User -->|3. 심층 분석 요청| Backend
+    Backend -->|4. 비동기 작업 큐잉| Queue[(Job Queue)]
+    
+    subgraph Agent [2차 Analysis Agent]
+        Queue -->|Trigger| AgentTrace[AgentTrace API]
+        AgentTrace -->|소스코드 수집| Code[Source Collector]
+        Code -->|정적 분석| LLM2[LLM - ReAct Agent]
+        LLM2 -->|결과 구조화| DB
+    end
+    
+    style Summary fill:#e6f3ff,stroke:#4a90e2,stroke-dasharray: 5 5
+    style Agent fill:#fff3e6,stroke:#f5a623,stroke-dasharray: 5 5
+```
+
 1. **1차 Summary Service**: 백그라운드 배치(Batch)로 동작하며 레포지토리의 메타데이터와 README를 기반으로 빠른 개요 파악을 돕습니다.
 2. **2차 Analysis Agent (`agenttrace`)**: 사용자의 명시적 요청에 의해 비동기로 구동되며, 정적 코드를 직접 파싱하고 탐색하는 ReAct 에이전트를 통해 심층적인 기술 분석 보고서를 제공합니다.
 
@@ -45,6 +72,25 @@ AgentHub의 핵심 기술적 차별점인 2차 분석은 Python 기반의 **Lang
 
 ### 3.1. ReAct(Reasoning and Acting) 기반 자율 탐색 루프
 단일 LLM 호출 방식의 한계를 극복하기 위해, 에이전트가 코드를 스스로 탐색하는 **ReAct 루프(`area_explorer`)**를 도입했습니다.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Thought
+    
+    Thought --> Action : 증거 부족 시 도구 선택
+    Thought --> [*] : 모든 영역 분석 완료 (종료)
+    
+    state Action {
+        direction LR
+        Search[search_repository_map]
+        Read[read_file]
+    }
+    
+    Action --> Observation : 파일 뼈대 검색 또는\n전체 코드 스니펫 확보
+    Observation --> Update[AreaFinding 및\nEvidenceRef 갱신]
+    Update --> Thought : 다음 목표 영역 설정
+```
+
 * **Thought (사고)**: 현재 분석해야 할 8대 공통 영역 중 어떤 증거(Evidence)가 부족한지 판단합니다.
 * **Action (행동)**: 필요한 파일을 찾기 위해 레포지토리 맵을 검색하거나, 특정 파일의 코드를 직접 읽는 도구를 호출합니다.
 * **Observation (관찰)**: 읽어온 코드를 분석하여 `AreaFinding` 상태를 갱신합니다. 모든 영역의 근거가 충분해질 때까지 이 루프를 반복합니다.
@@ -56,6 +102,23 @@ AgentHub의 핵심 기술적 차별점인 2차 분석은 Python 기반의 **Lang
 
 ### 3.3. [핵심] 대규모 코드 컨텍스트 압축 기법 (Aider 알고리즘 적용)
 수만 줄이 넘는 레포지토리를 제한된 컨텍스트 윈도우 내에서 분석하기 위해, 단순한 RAG(Vector Search)가 아닌 **구조적 의존성 기반의 Repository Map 압축 방식**(`repo_map.py`)을 도입했습니다.
+
+```mermaid
+flowchart LR
+    Source[전체 소스코드] -->|1. AST 분석| TS[Tree-sitter]
+    TS -->|2. Definitions & References| Graph[참조 그래프 생성\nMultiDiGraph]
+    
+    Graph -->|3. Personalized 가중치 부여| PR[PageRank 알고리즘]
+    
+    subgraph Context[Token Budget 적용]
+        PR -->|Rank 1| F1(핵심 클래스 파일 뼈대)
+        PR -->|Rank 2| F2(주요 라우터 파일 뼈대)
+        PR -->|Rank N...| FN(기타 생략됨)
+    end
+    
+    Context -->|4. 압축된 컨텍스트 주입| LLM[LLM Prompt]
+```
+
 * **Tree-sitter 심볼 추출**: 정규식이 아닌 다국어 AST(Abstract Syntax Tree) 파서를 활용하여 전역 파일에서 클래스, 함수, 상수 등의 **정의(Definition)**와 **참조(Reference)**를 정확히 추출합니다.
 * **Personalized PageRank 기반 토큰 예산 관리**: "현재 ReAct Agent가 탐색 중인 키워드"와 "분석 중인 8대 영역의 Seed 키워드"를 초기값으로 설정하고 PageRank 알고리즘을 수행합니다. 이를 통해 현재 맥락에서 가장 중요한 파일들만 필터링하여 상위에 랭크시키고, 정해진 토큰 예산(Token Budget) 내에서 동적으로 컨텍스트를 압축하여 LLM에 제공합니다.
 
@@ -65,6 +128,24 @@ AgentHub의 핵심 기술적 차별점인 2차 분석은 Python 기반의 **Lang
 
 ### 4.1. 정적 증거 기반 분석 (`AreaFinding`과 `EvidenceRef`)
 LLM이 생성한 분석 결과의 신뢰도를 보장하기 위해, 출력 결과를 단순 Markdown이 아닌 엄격한 데이터 구조로 매핑합니다.
+
+```mermaid
+flowchart TD
+    Raw[LLM 분석 출력] -->|1. 파싱| AF[AreaFinding\n8대 영역 분석결과]
+    AF -->|2. 근거 매핑| ER[EvidenceRef\n코드 라인/해시 기록]
+    
+    ER -->|3. 취합 및 구조화| RS[ReportSection\n11대 보고서 섹션]
+    RS -->|4. 정적 문법 검증| QG{Quality Gate\nMermaid 오류 체크}
+    
+    QG -->|문법 오류| Retry[다이어그램 재생성 요청]
+    Retry --> RS
+    
+    QG -->|통과| DB[(JSON 구조 저장)]
+    
+    DB -->|5. 사용자 조회 시점| OD[On-demand 번역 렌더러]
+    OD -->|6. 최종| MD[최종 Markdown 보고서]
+```
+
 * 어떠한 추론(Inference)이나 사실(Fact)도 반드시 실제 소스 코드 상의 파일 경로와 라인 번호, 코드 해시가 기록된 **`EvidenceRef`** 객체와 연결되도록 강제합니다.
 * 이를 통해 사용자는 AI가 작성한 분석 보고서의 내용이 코드의 어느 부분에서 도출되었는지 클릭하여 역추적할 수 있습니다.
 
