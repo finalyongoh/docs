@@ -8,7 +8,7 @@
 - 리뷰 판단은 현재 에이전트가 `work/*_packet.md`를 읽고 수행합니다.
 - 기본 흐름은 외부 API를 호출하지 않습니다.
 - Gemini 같은 외부 provider는 `run-provider` 명령으로 명시 실행할 때만 사용합니다.
-- 현재 작업 문서는 `artifacts/current/` 아래 4종 문서를 기준으로 합니다. root 문서는 새 workflow에서 수정하지 않습니다.
+- 현재 작업 문서는 `artifacts/current/` 아래 10종 하위 디렉터리에 위치한 설계 문서들을 기준으로 합니다. root 문서는 새 workflow에서 수정하지 않습니다.
 - 새 실행 결과는 `harness/runs/{run_id}/`에 불변 기록으로 남깁니다.
 - 최종 resolved 확정, 오탐 확정, criteria/prompt/rule 변경 승인은 사람이 합니다.
 
@@ -18,7 +18,7 @@
 2. 에이전트가 `work/review_packet.md`를 읽고 내부 리뷰 수행
 3. 리뷰 결과 기록: `python3 harness.py record-review --run-id run_YYYYMMDD_NNN --review-json PATH --review-md PATH --fix-plan-md PATH`
 4. fix packet 생성: `python3 harness.py prepare-fix --run-id run_YYYYMMDD_NNN`
-5. 에이전트가 `auto_fix`만 `artifacts/current/*.md`에 적용하고, 나머지는 승인/질문으로 기록
+5. 에이전트가 `auto_fix`만 `artifacts/current/**/*.md` (또는 해당 문서)에 적용하고, 나머지는 승인/질문으로 기록
 6. fix 기록: `python3 harness.py record-fix --run-id run_YYYYMMDD_NNN --fix-log-json PATH --fix-log-md PATH`
 7. 사람이 필요한 change group 승인: `python3 harness.py approve-change --run-id run_YYYYMMDD_NNN --change-group-id GROUP_ID --text "승인 사유"`
 8. 승인 변경 packet 생성/적용/기록: `prepare-approved-fix` 후 `record-fix`
