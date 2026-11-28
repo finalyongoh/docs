@@ -66,8 +66,8 @@ hash를 남기기 때문에 같은 입력·같은 기준으로 다시 돌렸을 
 ## 테스트
 
 ```bash
-pip install -r requirements.txt
-python3 -m pytest harness/tests
+uv sync --locked
+uv run --locked python -m unittest discover -s harness/tests
 ```
 
 ## 관련 저장소
